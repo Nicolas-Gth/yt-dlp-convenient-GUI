@@ -291,6 +291,7 @@
   "soulseek.column.size": "Grootte",
   "soulseek.column.title": "Titel",
   "soulseek.error.no_account": "Er is geen Soulseek-account ingesteld.\n\nOpen Instellingen → Soulseek-instellingen om een gebruikersnaam en wachtwoord in te voeren.",
+  "soulseek.error.search_timeout": "De Soulseek-zoekopdracht is niet op tijd voltooid. Probeer het opnieuw of gebruik een specifiekere zoekopdracht.",
   "soulseek.error.title": "Soulseek-fout",
   "soulseek.lossless": "Lossless",
   "soulseek.reason.cancelled": "Geannuleerd",

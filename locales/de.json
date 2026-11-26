@@ -291,6 +291,7 @@
   "soulseek.column.size": "Größe",
   "soulseek.column.title": "Titel",
   "soulseek.error.no_account": "Es ist kein Soulseek-Konto konfiguriert.\n\nÖffne Einstellungen → Soulseek-Einstellungen, um Benutzername und Passwort einzugeben.",
+  "soulseek.error.search_timeout": "Die Soulseek-Suche wurde nicht rechtzeitig abgeschlossen. Versuche es erneut oder verwende eine genauere Suchanfrage.",
   "soulseek.error.title": "Soulseek-Fehler",
   "soulseek.lossless": "Verlustfrei",
   "soulseek.reason.cancelled": "Abgebrochen",

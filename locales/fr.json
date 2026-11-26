@@ -291,6 +291,7 @@
   "soulseek.column.size": "Taille",
   "soulseek.column.title": "Titre",
   "soulseek.error.no_account": "Aucun compte Soulseek n'est configuré.\n\nOuvre Paramètres → Paramètres de Soulseek pour renseigner un identifiant et un mot de passe.",
+  "soulseek.error.search_timeout": "La recherche Soulseek n'a pas abouti à temps. Réessaie ou utilise une requête plus précise.",
   "soulseek.error.title": "Erreur Soulseek",
   "soulseek.lossless": "Lossless",
   "soulseek.reason.cancelled": "Annulé",

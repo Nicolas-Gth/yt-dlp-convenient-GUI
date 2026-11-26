@@ -13,6 +13,8 @@ import urllib.parse
 import urllib.request
 from typing import Callable, Dict, Iterable, List, Optional
 
+from utils.i18n_utils import t
+
 from .models import SoulseekFile, is_audio
 from .search import rank_files
 
@@ -144,7 +146,7 @@ class SlskdClient:
         except SlskdError:
             pass
 
-    def search(self, text: str, *, max_wait: float = 40.0,
+    def search(self, text: str, *, max_wait: float = 120.0,
                on_update: Optional[Callable[[dict], None]] = None,
                poll_interval: float = 0.5) -> dict:
         """Run a search and wait until slskd reports it as complete."""
@@ -179,11 +181,12 @@ class SlskdClient:
         return files
 
     def search_files(self, text: str, *, prefer_lossless: bool = True,
-                     min_bitrate: int = 0, max_wait: float = 40.0,
+                     min_bitrate: int = 0, max_wait: float = 120.0,
                      on_update: Optional[Callable[[dict], None]] = None
                      ) -> List[SoulseekFile]:
         state = self.search(text, max_wait=max_wait, on_update=on_update)
-        self.delete_search(state.get("id") or "")
+        if not (state.get("isComplete") or state.get("IsComplete")):
+            raise SlskdError(t("soulseek.error.search_timeout"))
         return rank_files(
             self.responses_to_files(state),
             query=text,

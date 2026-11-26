@@ -116,7 +116,7 @@ class SoulseekController:
 
             files = client.search_files(
                 query,
-                max_wait=40.0,
+                max_wait=120.0,
                 on_update=on_update,
             )
             if token != self._search_sequence:
