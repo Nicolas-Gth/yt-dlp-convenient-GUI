@@ -1510,13 +1510,10 @@ def apply_enriched_metadata_mp3(file_path: str, enriched: EnrichedMetadata,
         audio.delall("TPE2")
         audio["TPE2"] = TPE2(encoding=3, text=[enriched.album_artist])
     
-    # Track number
+    # Track number — number and total are stored separately (canonical form)
     if enriched.track_number:
-        track_str = enriched.track_number
-        if enriched.total_tracks:
-            track_str = f"{enriched.track_number}/{enriched.total_tracks}"
-        audio.delall("TRCK")
-        audio["TRCK"] = TRCK(encoding=3, text=[track_str])
+        from utils.track_number_utils import set_track_number
+        set_track_number(audio, enriched.track_number, enriched.total_tracks)
     
     # Date/Year — TDRC gets the 4-digit year (widely read by players),
     # TDRL gets the full release date (YYYY-MM-DD) when available.
@@ -1566,7 +1563,10 @@ def apply_enriched_metadata_mp3(file_path: str, enriched: EnrichedMetadata,
         audio.delall("APIC")
         audio["APIC"] = APIC(
             encoding=0,
-            mime=enriched.cover_mime if enriched.cover_data else "image/jpeg",
+            mime=enriched.cover_mime if enriched.cover_data else (
+                "image/png" if fallback_cover and fallback_cover[:4] == b"\x89PNG"
+                else "image/jpeg"
+            ),
             type=3,  # Front cover
             desc="Cover",
             data=cover_to_use
@@ -1601,9 +1601,8 @@ def apply_enriched_metadata_opus(file_path: str, enriched: EnrichedMetadata,
         audio['albumartist'] = enriched.album_artist
 
     if enriched.track_number:
-        audio['tracknumber'] = str(enriched.track_number)
-        if enriched.total_tracks:
-            audio['tracktotal'] = str(enriched.total_tracks)
+        from utils.track_number_utils import set_track_number
+        set_track_number(audio, enriched.track_number, enriched.total_tracks)
 
     if enriched.date:
         audio['date'] = enriched.date[:4]
@@ -1624,10 +1623,59 @@ def apply_enriched_metadata_opus(file_path: str, enriched: EnrichedMetadata,
     if cover_to_use:
         pic = Picture()
         pic.type = 3  # Front cover
-        pic.mime = enriched.cover_mime if enriched.cover_data else 'image/jpeg'
+        pic.mime = enriched.cover_mime if enriched.cover_data else (
+            'image/png' if fallback_cover and fallback_cover[:4] == b'\x89PNG'
+            else 'image/jpeg'
+        )
         pic.desc = 'Cover'
         pic.data = cover_to_use
         audio['metadata_block_picture'] = [base64.b64encode(pic.write()).decode('ascii')]
+
+    audio.save()
+    print(f"[metadata] Enriched metadata saved to: {file_path}")
+
+
+def apply_enriched_metadata_flac(file_path: str, enriched: EnrichedMetadata,
+                                 fallback_cover: Optional[bytes] = None):
+    """Apply enriched metadata to a FLAC file using Vorbis comments."""
+    from mutagen.flac import FLAC, Picture
+
+    try:
+        audio = FLAC(file_path)
+    except Exception as e:
+        print(f"Warning: Could not open FLAC file for metadata: {e}")
+        return
+
+    if enriched.album:
+        audio['album'] = enriched.album
+    if enriched.album_artist:
+        audio['albumartist'] = enriched.album_artist
+    if enriched.track_number:
+        from utils.track_number_utils import set_track_number
+        set_track_number(audio, enriched.track_number, enriched.total_tracks)
+    if enriched.date:
+        audio['date'] = enriched.date[:4]
+    if enriched.full_date:
+        audio['originaldate'] = enriched.full_date
+    if enriched.genre:
+        audio['genre'] = enriched.genre
+
+    lyrics_text = enriched.synced_lyrics or enriched.lyrics
+    if lyrics_text:
+        audio['lyrics'] = lyrics_text
+
+    cover_to_use = enriched.cover_data or fallback_cover
+    if cover_to_use:
+        audio.clear_pictures()
+        picture = Picture()
+        picture.type = 3
+        picture.mime = enriched.cover_mime if enriched.cover_data else (
+            'image/png' if fallback_cover and fallback_cover[:4] == b'\x89PNG'
+            else 'image/jpeg'
+        )
+        picture.desc = 'Cover'
+        picture.data = cover_to_use
+        audio.add_picture(picture)
 
     audio.save()
     print(f"[metadata] Enriched metadata saved to: {file_path}")

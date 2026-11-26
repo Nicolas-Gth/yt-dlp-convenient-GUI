@@ -14,7 +14,9 @@ class DownloadSetupMixin:
         self.settings_layout.setContentsMargins(5, 10, 5, 10)
         self.settings_layout.setSpacing(8)
 
+        self.create_source_selection()
         self.create_url_input()
+        self.create_search_input()
         self.create_path_input()
         self.create_format_selection()
         self.create_playlist_selection()

@@ -12,6 +12,7 @@ from PySide6.QtCore import QObject, Signal, Slot
 
 from views import MainApplicationView
 from controllers.download_controller import DownloadController
+from controllers.soulseek_controller import SoulseekController
 from models import VideoInfo, PlaylistInfo, DownloadProgress
 from config import FILE_FORMATS, COOKIES_PATH
 from utils.cookies_validator_utils import validate_cookies_file
@@ -69,6 +70,8 @@ class ApplicationController:
         self.view.set_theme_checked(saved_theme)
         self.view.set_language_checked(saved_language)
         self.download_controller = DownloadController()
+        self.soulseek_controller = SoulseekController(settings_manager.get_soulseek_config)
+        self.active_controller = self.download_controller
         self.current_video_info: Optional[Dict] = None
         self._current_config = None
         self._last_progress_update: float = 0.0
@@ -79,7 +82,8 @@ class ApplicationController:
         self._element_start_time: float = 0.0
         self._current_dl_percent: float = 0.0
         self._current_element_duration: float = 0.0
-        
+        self._displayed_track_index: int = 0
+
         self.setup_callbacks()
         
         self.download_controller.set_progress_callback(self.on_download_progress)
@@ -91,6 +95,19 @@ class ApplicationController:
         self.download_controller.set_format_unavailable_callback(self.on_format_unavailable_entry)
         self.download_controller.set_video_unavailable_callback(self.on_video_unavailable_entry)
         self.download_controller.set_http_403_callback(self.on_http_403_entry)
+
+        self.soulseek_controller.set_progress_callback(self.on_download_progress)
+        self.soulseek_controller.set_completion_callback(self.on_download_complete)
+        self.soulseek_controller.set_normalize_callback(self.on_normalize_info)
+        self.soulseek_controller.set_cancel_callback(self.on_download_cancelled)
+        self.soulseek_controller.set_error_callback(self.on_download_error)
+        self.soulseek_controller.set_skipped_callback(self.on_skipped_entry)
+        self.soulseek_controller.set_search_status_callback(self.on_soulseek_status)
+        self.soulseek_controller.set_search_results_callback(self.on_soulseek_results)
+        self.soulseek_controller.set_search_error_callback(self.on_soulseek_search_error)
+        self.soulseek_controller.set_cover_callback(self.on_soulseek_cover)
+
+        self.app.aboutToQuit.connect(self.soulseek_controller.shutdown)
     
     def _on_theme_change(self, name: str):
         """Callback when user changes theme from the menu."""
@@ -112,6 +129,7 @@ class ApplicationController:
         self.view.on_stop_callback = self.on_stop_download
         self.view.on_theme_change_callback = self._on_theme_change
         self.view.on_language_change_callback = self._on_language_change
+        self.view.on_search_callback = self.start_soulseek_search
     
     def start_conversion(self):
         """Start the conversion process."""
@@ -119,8 +137,24 @@ class ApplicationController:
         
         if config is None:
             return
-        
-        if not config.url or not config.output_directory:
+
+        if not config.output_directory:
+            print("Error: Please provide both URL and output directory")
+            return
+
+        if config.source == "soulseek":
+            if not config.soulseek_selection:
+                return
+            self.active_controller = self.soulseek_controller
+            self._current_config = config
+            self.view.hide_fetching_progress()
+            video_info = self.soulseek_controller.prepare(config)
+            self.current_video_info = video_info
+            self._start_download_ui(config, video_info)
+            return
+
+        self.active_controller = self.download_controller
+        if not config.url:
             print("Error: Please provide both URL and output directory")
             return
         
@@ -133,6 +167,87 @@ class ApplicationController:
         fetch_thread = threading.Thread(target=self._fetch_and_start_download, args=(config,))
         fetch_thread.daemon = True
         fetch_thread.start()
+
+    # ------------------------------------------------------------------
+    # Soulseek
+    # ------------------------------------------------------------------
+
+    def start_soulseek_search(self, query: str):
+        """Run a Soulseek search and show the results in the right panel."""
+        if not query:
+            return
+        soulseek_settings = settings_manager.get_soulseek_config()
+        if not (soulseek_settings.get("soulseek_username")
+                and soulseek_settings.get("soulseek_password")):
+            QMessageBox.critical(
+                self.view,
+                t("soulseek.error.title"),
+                t("soulseek.error.no_account"),
+            )
+            return
+        self.view.show_soulseek_searching()
+        self.soulseek_controller.search_async(query)
+
+    def on_soulseek_status(self, status: str):
+        """Translate backend status events into user-facing text."""
+        def update():
+            if status == "download":
+                text = t("soulseek.status.downloading_daemon")
+            elif status == "start":
+                text = t("soulseek.status.starting_daemon")
+            elif status == "login":
+                text = t("soulseek.status.waiting_login")
+            elif status.startswith("download:"):
+                parts = status.split(":")
+                if len(parts) == 3 and parts[2].isdigit() and int(parts[2]) > 0:
+                    percent = int(parts[1]) * 100 // int(parts[2])
+                    text = t("soulseek.status.downloading_daemon_percent", percent=percent)
+                else:
+                    text = t("soulseek.status.downloading_daemon")
+            elif status == "search":
+                text = t("soulseek.status.searching")
+            elif status.startswith("search_progress:"):
+                count = status.split(":", 1)[1]
+                text = t("soulseek.status.search_progress", count=count)
+            elif status.startswith("results:"):
+                text = t("soulseek.status.results", count=status.split(":", 1)[1])
+            else:
+                text = status
+            self.view.update_soulseek_status(text)
+            if getattr(self.view, "_widgets_locked", False):
+                label = getattr(self.view, "song_label", None)
+                if label is not None:
+                    label.setText(text)
+
+        self._invoker.invoke(update)
+
+    def on_soulseek_results(self, files, groups):
+        self._invoker.invoke(lambda: self.view.show_soulseek_results(files, groups))
+
+    def on_soulseek_cover(self, key, cover_data: bytes):
+        """Update the progress thumbnail when an early cover arrives."""
+        def update():
+            info = self.current_video_info
+            if not info:
+                return
+            entries = info.get("entries")
+            if not isinstance(entries, list):
+                entries = [info]
+            index = getattr(self, "_displayed_track_index", 0)
+            if 0 <= index < len(entries):
+                entry = entries[index]
+                if entry.get("cover_key") == key:
+                    self.view.update_progress_cover(cover_data)
+
+        self._invoker.invoke(update)
+
+    def on_soulseek_search_error(self, message: str):
+        self._invoker.invoke(lambda: self.view.show_soulseek_error(message))
+
+    def on_skipped_entry(self, entry: dict, reason_key: str):
+        """Handle a Soulseek skipped/failed file."""
+        self._invoker.invoke(lambda e=entry, k=reason_key: self.view.add_skipped_entry(
+            e, t(k), k))
     
     def _fetch_and_start_download(self, config):
         """Fetch video information and start download (runs in separate thread)."""
@@ -165,15 +280,24 @@ class ApplicationController:
         self._element_start_time = time.monotonic()
         self._current_dl_percent = 0.0
         self._current_element_duration = 0.0
-        
+        self._displayed_track_index = 0
+
         self.view.hide_fetching_progress()
         self.view.show_progress_widgets(config.is_playlist)
+
+        if config.source == "soulseek" and config.is_playlist:
+            total = (
+                video_info.get("playlist_count")
+                or len(video_info.get("entries", []) or [])
+            )
+            if total:
+                self.view.update_total_progress(0.0, 1, total)
         
         if config.is_playlist:
             self.view.set_eta_callback(self._compute_eta_for_timer)
         
         self.update_initial_progress_display(video_info, config)
-        self.download_controller.start_download(config)
+        self.active_controller.start_download(config)
 
         if self.view._prevent_sleep_check.isChecked():
             sleep_inhibitor.inhibit()
@@ -264,14 +388,38 @@ class ApplicationController:
             song_name = t("download.playlist_processing")
             self.view.update_progress_info(video, song_name, is_playlist=True, playlist_title="")
     
+    def _live_cover_for(self, video_data: Dict):
+        """Return the cover from the live Soulseek entry (payloads may be stale)."""
+        info = self.current_video_info
+        if not info:
+            return None
+        entries = info.get("entries")
+        if not isinstance(entries, list):
+            entries = [info]
+
+        target_id = video_data.get("id")
+        if target_id:
+            for entry in entries:
+                if entry.get("id") == target_id and entry.get("cover_data"):
+                    return entry["cover_data"]
+
+        cover_key = video_data.get("cover_key")
+        if cover_key:
+            for entry in entries:
+                if entry.get("cover_key") == cover_key and entry.get("cover_data"):
+                    return entry["cover_data"]
+        return None
+
     def extract_video_info(self, video_data: Dict) -> VideoInfo:
         """Extract VideoInfo object from video data dictionary."""
         raw_uploader = video_data.get('uploader', 'Unknown')
+        cover_data = video_data.get('cover_data') or self._live_cover_for(video_data)
         return VideoInfo(
             title=video_data.get('title', 'Unknown'),
             uploader=raw_uploader.replace(' - Topic', ''),
             duration=video_data.get('duration', 0),
             thumbnail=video_data.get('thumbnail', ''),
+            cover_data=cover_data,
             categories=video_data.get('categories', []),
             album=video_data.get('album', ''),
             raw_uploader=raw_uploader
@@ -410,11 +558,25 @@ class ApplicationController:
     
     def handle_downloading_status(self, progress_data: Dict, video_info: Dict, video_index: int, progress: DownloadProgress):
         """Handle downloading status updates."""
+        self._displayed_track_index = video_index
         if progress.current_song != progress.previous_song:
             if self._current_config and self._current_config.is_playlist:
                 info_dict = progress_data.get('info_dict', {})
                 self.update_playlist_display_from_hook(video_info, info_dict, video_index)
                 self._current_element_duration = info_dict.get('duration', 0) or 0
+
+                if (self._current_config.source == "soulseek"):
+                    total = (
+                        info_dict.get('n_entries')
+                        or (video_info or {}).get('playlist_count')
+                        or len((video_info or {}).get('entries', []) or [])
+                        or 0
+                    )
+                    if total:
+                        percent = (video_index / total) * 100
+                        self.view.update_total_progress(
+                            percent, video_index + 1, total
+                        )
             else:
                 self.update_single_video_display(video_info)
             
@@ -432,6 +594,7 @@ class ApplicationController:
     
     def handle_finished_status(self, progress_data: Dict, video_info: Dict, video_index: int, progress: DownloadProgress):
         """Handle finished status updates."""
+        self._displayed_track_index = video_index
         self.view.update_video_progress(100.0, "processing")
         
         info_dict = progress_data.get('info_dict', {})
@@ -494,7 +657,7 @@ class ApplicationController:
     
     def on_stop_download(self):
         """Handle stop button click — cancel the running download."""
-        self.download_controller.cancel_download()
+        self.active_controller.cancel_download()
     
     def on_download_cancelled(self):
         """Handle download cancellation (called from download thread)."""
@@ -613,7 +776,9 @@ class ApplicationController:
     def run(self):
         """Start the application."""
         self.view.run()
-        sys.exit(self.app.exec())
+        exit_code = self.app.exec()
+        self.soulseek_controller.shutdown()
+        sys.exit(exit_code)
 
 
 def main():

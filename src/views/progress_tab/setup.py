@@ -18,6 +18,7 @@ class ProgressSetupMixin(ProgressLayoutMixin):
 
     def show_progress_widgets(self, is_playlist: bool = False):
         """Show download progress widgets in the right panel."""
+        self.show_right_progress()
         self.disable_interactive_widgets()
         self.convert_button.hide()
         self.stop_button.setEnabled(True)
@@ -32,7 +33,6 @@ class ProgressSetupMixin(ProgressLayoutMixin):
         """)
         self.stop_button.show()
 
-        self.progress_container.show()
         self._clear_layout(self.progress_inner_layout)
 
         row_h = self.fontMetrics().height() + 6
@@ -181,7 +181,6 @@ class ProgressSetupMixin(ProgressLayoutMixin):
         # Clear both panels
         self._clear_layout(self.progress_inner_layout)
         self._clear_layout(self.tables_layout)
-        self.progress_container.hide()
         self.tables_container.hide()
 
         self._tables_splitter = None
@@ -195,6 +194,12 @@ class ProgressSetupMixin(ProgressLayoutMixin):
         # Restore input widgets
         if hasattr(self, 'input_container') and self.input_container is not None:
             self.input_container.show()
+
+        # Soulseek: bring the search results back instead of an empty panel.
+        if hasattr(self, 'source_soulseek_radio') and self.get_selected_source() == "soulseek":
+            self.show_soulseek_results_panel(True)
+        else:
+            self.hide_right_panel()
 
     def _reset_convert_button(self):
         """Reset the convert button to its original download state."""

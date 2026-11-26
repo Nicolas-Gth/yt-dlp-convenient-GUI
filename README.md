@@ -18,13 +18,47 @@
 </p>
 
 ## Features
-- Download media in your preferred quality, bitrate, and format (MP4, MP3, Opus)
+- Download media in your preferred quality, bitrate, and format (MP4, MP3, Opus, or keep the original FLAC)
+- Soulseek as an alternative source, with the same metadata/cover/lyrics pipeline as yt-dlp
 - Audio normalization for consistent playback volume
 - Advanced metadata search: automatically fetches and embeds rich track info (artist, album, cover art, etc.)
 - Synchronized lyrics search: embeds time-synced lyrics (LRC) directly into downloaded files
 - Edit easily the files in your downloads folder
 - Remembers settings
 - Warns you if videos from your playlist are no longer accessible, private or age-restricted so you can search for an alternative or set a cookies file.
+
+## Soulseek
+
+Soulseek appears as a second source in the Download tab. It is powered by
+[slskd](https://github.com/slskd/slskd), started automatically as a local
+sidecar:
+
+- On first use, the matching slskd binary (~52 MB) is downloaded from the
+  official GitHub releases and verified with its SHA-256 digest. It is stored in
+  the per-user data directory, never in the project folder.
+- You do **not** need to register anywhere: open *Settings → Soulseek settings*, pick a
+  free username and a password, and the account is created automatically on the
+  first connection. Keep that password safe — Soulseek has no e-mail recovery.
+- Sharing a folder is optional but recommended (fewer queue rejections).
+- Search results list audio files only; multi-selection downloads an album
+  in track order.
+- Downloaded files keep their original format (FLAC is supported by default)
+  and go through the same conversion, tag, cover, lyrics and normalization
+  pipeline as yt-dlp downloads.
+
+Soulseek is a peer-to-peer network. You are responsible for what you download
+and share, and for respecting the laws that apply to you.
+
+## Configuration
+
+Settings are stored in the standard per-user directory:
+
+- Linux: `~/.config/yt-dlp-convenient-gui/yt-dlp-gui-config.json`
+- macOS: `~/Library/Application Support/yt-dlp-convenient-gui/`
+- Windows: `%APPDATA%\yt-dlp-convenient-gui\`
+
+An existing `yt-dlp-gui-config.json` at the project root is migrated
+automatically on first launch (the original file is kept as a backup).
 
 ## Installation
 

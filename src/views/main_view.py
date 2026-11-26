@@ -7,7 +7,7 @@ The heavy lifting is split across:
     - progress_view.py  : download progress UI (ProgressMixin)
     - event_handlers_view.py : callbacks & validation (EventHandlersMixin)
 """
-from PySide6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QTabWidget, QMessageBox, QSizePolicy, QGroupBox
+from PySide6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QSplitter, QStackedWidget, QTabWidget, QMessageBox, QSizePolicy, QGroupBox
 from PySide6.QtCore import Qt
 
 from config import DEFAULT_BITRATE, DEFAULT_QUALITY, DEFAULT_NORMALIZE_TARGET, FILE_FORMATS
@@ -45,10 +45,9 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
         self.input_layout.setContentsMargins(0, 0, 0, 0)
         self.input_layout.setSpacing(8)
 
-        # Right panel — progress / download status (hidden until a download starts)
+        # Right panel — progress / download status (hidden until needed)
         self.progress_container = QWidget()
         self.progress_container.setMinimumWidth(250)
-        self.progress_container.hide()
         self.progress_container_layout = QVBoxLayout(self.progress_container)
         self.progress_container_layout.setContentsMargins(0, 0, 0, 0)
         self.progress_container_layout.setSpacing(8)
@@ -80,18 +79,33 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
         self.tables_container.hide()
         self.group_layout.addWidget(self.tables_container, 1)
 
-        # Horizontal layout: settings left | progress right
-        self._top_layout = QHBoxLayout()
-        self._top_layout.setSpacing(8)
-        self._top_layout.addWidget(self.input_container, 1)
-        self._top_layout.addWidget(self.progress_container, 1)
-        self.main_layout.addLayout(self._top_layout)
+        # Right panel switches between download progress and search results.
+        self.right_stack = QStackedWidget()
+        self.right_stack.setMinimumWidth(250)
+        self.right_stack.addWidget(self.progress_container)
+        self.right_stack.hide()
+
+        # Adjustable splitter: settings left | progress / results right
+        self._top_splitter = QSplitter(Qt.Horizontal)
+        self._top_splitter.setChildrenCollapsible(False)
+        self._top_splitter.setHandleWidth(6)
+        self._top_splitter.addWidget(self.input_container)
+        self._top_splitter.addWidget(self.right_stack)
+        self._top_splitter.setStretchFactor(0, 1)
+        self._top_splitter.setStretchFactor(1, 1)
+        self._top_splitter.setSizes([300, 300])
+        self.main_layout.addWidget(self._top_splitter)
 
         self.setup_window()
         self.setup_fonts()
         self.setup_variables()
         self.setup_widgets()
         self.progress_widgets = {}
+
+        # Right panel: Soulseek search results (same slot as the progress panel)
+        self.create_results_panel()
+        self.right_stack.addWidget(self.results_container)
+        self._apply_source_mode()
 
         # Add tabs
         self.tabs.addTab(self._download_tab, t("tabs.download"))
@@ -105,6 +119,7 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
         self.on_stop_callback = None
         self.on_theme_change_callback = None
         self.on_language_change_callback = None
+        self.on_search_callback = None
 
         self._restore_window_geometry()
 
@@ -128,6 +143,7 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
         self._opus_bitrate_var = preferences.get("opus_bitrate", DEFAULT_BITRATE)
         self._quality_var = preferences.get("quality", DEFAULT_QUALITY)
         self._format_var = preferences.get("format_var", 1)
+        self._soulseek_format_var = preferences.get("soulseek_format_var", 4)
         self._playlist_var = 0 if preferences.get("playlist_mode", False) else 1
         self._playlist_start_var = preferences.get("playlist_start", 1)
         self._playlist_end_var = preferences.get("playlist_end", 999)
@@ -135,6 +151,7 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
         self._normalize_target_var = preferences.get("normalize_target", DEFAULT_NORMALIZE_TARGET)
         self._enrich_var = preferences.get("enrich_metadata", False)
         self._output_template_var = preferences.get("output_template", "")
+        self._source_var = settings_manager.get_last_source()
         self._widgets_locked = False
 
         # Menu settings state
@@ -156,24 +173,43 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
 
     def get_download_config(self) -> DownloadConfig:
         """Create DownloadConfig from current UI state."""
-        url_valid, url_error = self._validate_url()
-        if not url_valid:
-            self._show_url_tooltip(url_error)
-            return None
+        source = self.get_selected_source()
+        selection = []
+
+        if source == "soulseek":
+            selection = self.get_soulseek_selection()
+            if not selection:
+                QMessageBox.warning(
+                    self,
+                    t("validation.no_selection_title"),
+                    t("validation.no_selection_msg"),
+                )
+                return None
+        else:
+            url_valid, url_error = self._validate_url()
+            if not url_valid:
+                self._show_url_tooltip(url_error)
+                return None
 
         if not self._validate_download_path():
             self._show_path_tooltip()
             return None
 
+        checked_id = self.format_group.checkedId()
         config = DownloadConfig()
-        config.url = self.url_entry.text().strip()
+        config.source = source
+        config.url = (self.search_entry.text().strip() if source == "soulseek"
+                      else self.url_entry.text().strip())
         config.output_directory = self.path_entry.text().strip()
-        config.file_format = FILE_FORMATS.get(self.format_group.checkedId(), "mp3")
-        config.is_playlist = self.yes_playlist_radio.isChecked()
+        config.file_format = "original" if checked_id == 4 else FILE_FORMATS.get(checked_id, "mp3")
+        config.is_playlist = (len(selection) > 1 if source == "soulseek"
+                              else self.yes_playlist_radio.isChecked())
         config.normalize_volume = self.normalize_check.isChecked()
         config.normalize_target = self._get_normalize_target()
         config.enrich_metadata = self.enrich_check.isChecked()
         config.output_template = self.template_entry.text().strip() if hasattr(self, 'template_entry') else ""
+        config.preserve_source_tags = source == "soulseek"
+        config.soulseek_selection = selection or None
 
         # Validate template before proceeding
         if config.output_template:
@@ -202,17 +238,19 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
             normalize_volume=config.normalize_volume,
             normalize_target=config.normalize_target,
             enrich_metadata=config.enrich_metadata,
-            output_template=config.output_template
+            output_template=config.output_template,
+            source=source
         )
+        settings_manager.set_last_source(source)
 
-        if config.file_format in ("mp3", "opus"):
+        if config.file_format in ("mp3", "opus", "original"):
             raw_bitrate = self.quality_menu.currentData() or "Best"
             config.bitrate = "best" if raw_bitrate == "Best" else raw_bitrate.replace("Max ", "").split("Kbps")[0]
         else:
             raw_quality = self.quality_menu.currentData() or "Best"
             config.quality = "best" if raw_quality == "Best" else raw_quality.replace("Max ", "").split("p")[0]
 
-        if config.is_playlist and hasattr(self, 'playlist_start_entry'):
+        if source == "youtube" and config.is_playlist and hasattr(self, 'playlist_start_entry'):
             try:
                 config.playlist_start = self.playlist_start_entry.value()
                 config.playlist_end = self.playlist_end_entry.value()
@@ -228,6 +266,31 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
                 config.playlist_end = 9999
 
         return config
+
+    # ------------------------------------------------------------------
+    # Right panel helpers
+    # ------------------------------------------------------------------
+
+    def show_right_progress(self):
+        """Show the download-progress page in the right panel."""
+        self.right_stack.setCurrentWidget(self.progress_container)
+        self.right_stack.show()
+        self._ensure_right_panel_size()
+
+    def _ensure_right_panel_size(self):
+        """Give the right pane a non-zero width after being hidden."""
+        if not hasattr(self, "_top_splitter") or self._top_splitter.count() < 2:
+            return
+        sizes = self._top_splitter.sizes()
+        if len(sizes) < 2 or sizes[1] > 0:
+            return
+        total = self._top_splitter.width() or sum(sizes) or 600
+        half = max(total // 2, 250)
+        self._top_splitter.setSizes([half, half])
+
+    def hide_right_panel(self):
+        """Hide the whole right panel (nothing to show)."""
+        self.right_stack.hide()
 
     # ------------------------------------------------------------------
     # Convert button helpers

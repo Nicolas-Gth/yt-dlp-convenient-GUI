@@ -15,6 +15,7 @@ from utils.theme_utils import is_dark_mode
 from utils.settings_utils import settings_manager
 
 from .widgets import _ArtworkLabel, _SeekSlider, _ArtworkWrapper, _ArtworkEditable
+from ..common.table_style import apply_table_style
 
 
 class FilesSetupMixin:
@@ -185,21 +186,9 @@ class FilesSetupMixin:
         self._files_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._files_table.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self._files_table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self._files_table.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
         self._files_table.verticalHeader().setVisible(False)
-        self._files_table.setShowGrid(True)
-        self._files_table.setFrameShape(QFrame.NoFrame)
-        self._files_table.setStyleSheet(
-            "QTableWidget { border: none; background: palette(base); gridline-color: palette(mid); }"
-            "QTableWidget QTableCornerButton::section { background: palette(window); border: none; border-right: 1px solid palette(mid); border-bottom: 1px solid palette(mid); }"
-            "QHeaderView { background: transparent; font-weight: normal; }"
-            "QHeaderView::section {"
-            "  border: none; border-right: 1px solid palette(mid); border-bottom: 1px solid palette(mid);"
-            "  background: palette(window); font-weight: normal;"
-            "}"
-        )
+        apply_table_style(self._files_table)
         hdr = self._files_table.horizontalHeader()
-        hdr.setMinimumSectionSize(60)
         for i in range(10):
             hdr.setSectionResizeMode(i, QHeaderView.Interactive)
         hdr.setStretchLastSection(True)

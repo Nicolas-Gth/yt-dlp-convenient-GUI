@@ -3,18 +3,27 @@ Settings manager for persistent application configuration.
 """
 import json
 import os
+import tempfile
 from pathlib import Path
 from typing import Dict, Any, Optional
+
+from .config_paths import (
+    ensure_dir,
+    get_config_dir,
+    harden_file,
+    migrate_legacy_file,
+)
 
 
 class SettingsManager:
     """Manages persistent application settings."""
     
     def __init__(self):
-        """Initialize settings manager with appropriate config directory."""
+        """Initialize settings manager with the per-user config directory."""
         self.config_dir = self._get_config_directory()
         self.config_file = self.config_dir / "yt-dlp-gui-config.json"
         self._ensure_config_directory()
+        self._migrate_legacy_config()
         self._default_settings = {
             "last_download_directory": "",
             "window_geometry": "",
@@ -24,6 +33,7 @@ class SettingsManager:
             "last_quality": "Best",
             "last_playlist_mode": False,  # True for playlist, False for single video
             "last_format_var": 1,  # 1 for MP3, 2 for MP4
+            "last_soulseek_format_var": 4,  # 4 = keep the original format
             "last_playlist_start": 1,
             "last_playlist_end": 999,
             "last_normalize_volume": False,
@@ -32,24 +42,36 @@ class SettingsManager:
             "last_prevent_sleep": False,
             "use_experimental_branch": False,
             "last_output_template": "",
+            "last_source": "youtube",
+            # Soulseek (slskd sidecar)
+            "soulseek_username": "",
+            "soulseek_password": "",
+            "soulseek_share_dir": "",
+            "soulseek_share_enabled": False,
+            "soulseek_slskd_path": "",      # empty = auto-download / bundled
+            "soulseek_external_url": "",    # non-empty = use an existing slskd
+            "soulseek_external_api_key": "",
+            "soulseek_auto_start": True,
+            "soulseek_table_column_widths": [],
             "files_visible_columns": ["filename", "title", "artist", "lyrics", "size", "modified"]
         }
         
     def _get_config_directory(self) -> Path:
-        """Get the project directory for configuration storage."""
-        # Get the project root directory (go up from src/utils/)
-        current_file = Path(__file__)
-        project_root = current_file.parent.parent.parent  # Go up 3 levels: utils -> src -> project_root
-        return project_root
+        """Return the per-user configuration directory."""
+        return get_config_dir()
     
     def _ensure_config_directory(self):
-        """Ensure config directory exists (project root should already exist)."""
+        """Create the configuration directory if needed."""
         try:
-            # The project root should already exist, but we can check
-            if not self.config_dir.exists():
-                print(f"Warning: Project directory {self.config_dir} does not exist")
+            ensure_dir(self.config_dir)
         except Exception as e:
-            print(f"Warning: Could not verify config directory {self.config_dir}: {e}")
+            print(f"Warning: Could not create config directory {self.config_dir}: {e}")
+
+    def _migrate_legacy_config(self):
+        """Move settings from the former project-root location, once."""
+        project_root = Path(__file__).resolve().parent.parent.parent
+        legacy = project_root / "yt-dlp-gui-config.json"
+        migrate_legacy_file(legacy, self.config_file)
     
     def load_settings(self) -> Dict[str, Any]:
         """Load settings from config file."""
@@ -68,10 +90,23 @@ class SettingsManager:
             return self._default_settings.copy()
     
     def save_settings(self, settings: Dict[str, Any]):
-        """Save settings to config file."""
+        """Save settings atomically and restrict file permissions."""
         try:
-            with open(self.config_file, 'w', encoding='utf-8') as f:
-                json.dump(settings, f, indent=2, ensure_ascii=False)
+            ensure_dir(self.config_dir)
+            fd, tmp_path = tempfile.mkstemp(
+                prefix=".settings-", suffix=".json", dir=str(self.config_dir)
+            )
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump(settings, f, indent=2, ensure_ascii=False)
+                os.replace(tmp_path, self.config_file)
+            finally:
+                if os.path.exists(tmp_path):
+                    try:
+                        os.remove(tmp_path)
+                    except OSError:
+                        pass
+            harden_file(self.config_file)
         except Exception as e:
             print(f"Warning: Could not save settings to {self.config_file}: {e}")
     
@@ -112,6 +147,7 @@ class SettingsManager:
         settings = self.load_settings()
         return {
             "format_var": settings.get("last_format_var", 1),
+            "soulseek_format_var": settings.get("last_soulseek_format_var", 4),
             "bitrate": settings.get("last_bitrate", "Best"),
             "opus_bitrate": settings.get("last_opus_bitrate", "Best"),
             "quality": settings.get("last_quality", "Best"),
@@ -129,10 +165,14 @@ class SettingsManager:
                                 playlist_start: int = 1, playlist_end: int = 999,
                                 normalize_volume: bool = False, normalize_target: float = -14.0,
                                 enrich_metadata: bool = False,
-                                output_template: str = ""):
-        """Save format preferences."""
+                                output_template: str = "",
+                                source: str = "youtube"):
+        """Save format preferences (per download source)."""
         settings = self.load_settings()
-        settings["last_format_var"] = format_var
+        if source == "soulseek":
+            settings["last_soulseek_format_var"] = 4 if format_var == 2 else format_var
+        else:
+            settings["last_format_var"] = 1 if format_var == 4 else format_var
         settings["last_bitrate"] = bitrate
         settings["last_opus_bitrate"] = opus_bitrate
         settings["last_quality"] = quality
@@ -143,6 +183,47 @@ class SettingsManager:
         settings["last_normalize_target"] = normalize_target
         settings["last_enrich_metadata"] = enrich_metadata
         settings["last_output_template"] = output_template
+        self.save_settings(settings)
+
+
+    def get_last_source(self) -> str:
+        """Return the last used download source ('youtube' or 'soulseek')."""
+        return self.load_settings().get("last_source", "youtube")
+
+    def set_last_source(self, source: str):
+        """Remember the last used download source."""
+        settings = self.load_settings()
+        settings["last_source"] = source
+        self.save_settings(settings)
+
+    # ------------------------------------------------------------------
+    # Soulseek
+    # ------------------------------------------------------------------
+
+    _SOULSEEK_KEYS = (
+        "soulseek_username",
+        "soulseek_password",
+        "soulseek_share_dir",
+        "soulseek_share_enabled",
+        "soulseek_slskd_path",
+        "soulseek_external_url",
+        "soulseek_external_api_key",
+        "soulseek_auto_start",
+    )
+
+    def get_soulseek_config(self) -> Dict[str, Any]:
+        """Return every Soulseek-related setting with defaults applied."""
+        settings = self.load_settings()
+        return {key: settings.get(key, self._default_settings.get(key))
+                for key in self._SOULSEEK_KEYS}
+
+    def save_soulseek_config(self, **changes) -> None:
+        """Persist a subset of the Soulseek settings."""
+        unknown = set(changes) - set(self._SOULSEEK_KEYS)
+        if unknown:
+            raise ValueError(f"Unknown Soulseek setting(s): {', '.join(sorted(unknown))}")
+        settings = self.load_settings()
+        settings.update(changes)
         self.save_settings(settings)
 
 
