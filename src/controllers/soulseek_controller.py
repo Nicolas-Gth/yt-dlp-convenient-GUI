@@ -544,6 +544,8 @@ class SoulseekController:
             {
                 "title": entry.get("track") or entry.get("title", "Unknown"),
                 "channel": entry.get("artist", "") or "",
+                "id": entry.get("id"),
+                "soulseek": entry.get("soulseek"),
             },
             reason_key,
         )

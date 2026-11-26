@@ -173,6 +173,24 @@ class MediaFinalizerTests(unittest.TestCase):
         self.assertEqual(rate, 48000)
         self.assertEqual(bits, 24)
 
+    def test_track_summary_keeps_source_id(self):
+        summaries = []
+        config = DownloadConfig(
+            output_directory=self.out,
+            file_format="original",
+            output_template="{artist} - {title}",
+            preserve_source_tags=True,
+        )
+        finalize_media(
+            self.src,
+            {"id": "soulseek:peer:file.flac", "title": "01 - First.flac",
+             "duration": 1},
+            config,
+            on_track_summary=summaries.append,
+            preserve_source_tags=True,
+        )
+        self.assertEqual(summaries[0]["id"], "soulseek:peer:file.flac")
+
     def test_prefetched_cover_is_embedded(self):
         cover_path = os.path.join(self.work, "prefetched.png")
         subprocess.run(

@@ -167,11 +167,17 @@ class SlskdClient:
         current.setdefault("id", search_id)
         return current
 
+    def get_search_responses(self, search_id: str) -> list:
+        """Return the responses of a search through its dedicated endpoint."""
+        return self._request(
+            "GET", f"/api/v0/searches/{search_id}/responses", timeout=30
+        ) or []
+
     @staticmethod
-    def responses_to_files(state: dict) -> List[SoulseekFile]:
-        """Flatten a search state into ``SoulseekFile`` objects."""
+    def files_from_responses(responses) -> List[SoulseekFile]:
+        """Flatten raw search responses into ``SoulseekFile`` objects."""
         files: List[SoulseekFile] = []
-        for response in (state or {}).get("responses") or []:
+        for response in responses or []:
             username = response.get("username", "") or ""
             for file_data in response.get("files") or []:
                 if not is_audio(file_data.get("filename", "")):
@@ -180,6 +186,13 @@ class SlskdClient:
             # Locked files are shown by the API in a separate list; skip them.
         return files
 
+    @staticmethod
+    def responses_to_files(state: dict) -> List[SoulseekFile]:
+        """Flatten a search state into ``SoulseekFile`` objects."""
+        return SlskdClient.files_from_responses(
+            (state or {}).get("responses") or []
+        )
+
     def search_files(self, text: str, *, prefer_lossless: bool = True,
                      min_bitrate: int = 0, max_wait: float = 120.0,
                      on_update: Optional[Callable[[dict], None]] = None
@@ -187,8 +200,38 @@ class SlskdClient:
         state = self.search(text, max_wait=max_wait, on_update=on_update)
         if not (state.get("isComplete") or state.get("IsComplete")):
             raise SlskdError(t("soulseek.error.search_timeout"))
+
+        search_id = state.get("id") or state.get("Id") or ""
+        responses = state.get("responses") or []
+        expected = state.get("responseCount") or state.get("fileCount") or 0
+
+        # slskd can report the search as complete a fraction of a second
+        # before its responses are readable. Retry briefly before giving up.
+        if not responses and expected and search_id:
+            for _attempt in range(6):
+                time.sleep(0.5)
+                try:
+                    responses = self.get_search_responses(search_id)
+                except SlskdError as exc:
+                    print(f"[soulseek] Could not read search responses: {exc}")
+                    responses = []
+                if responses:
+                    break
+            if not responses:
+                try:
+                    refreshed = self.get_search(search_id, include_responses=True)
+                    responses = refreshed.get("responses") or []
+                except SlskdError:
+                    pass
+            if not responses:
+                print(
+                    f"[soulseek] Search complete but returned no responses "
+                    f"(fileCount={state.get('fileCount')}, "
+                    f"responseCount={state.get('responseCount')})"
+                )
+
         return rank_files(
-            self.responses_to_files(state),
+            self.files_from_responses(responses),
             query=text,
             prefer_lossless=prefer_lossless,
             min_bitrate=min_bitrate,

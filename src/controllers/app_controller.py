@@ -83,6 +83,9 @@ class ApplicationController:
         self._current_dl_percent: float = 0.0
         self._current_element_duration: float = 0.0
         self._displayed_track_index: int = 0
+        self._soulseek_total_items: int = 0
+        self._soulseek_completed_items: int = 0
+        self._soulseek_processed_ids: set = set()
 
         self.setup_callbacks()
         
@@ -244,10 +247,36 @@ class ApplicationController:
     def on_soulseek_search_error(self, message: str):
         self._invoker.invoke(lambda: self.view.show_soulseek_error(message))
 
+    def _register_soulseek_completed(self, item_id, total: Optional[int] = None):
+        """Count a Soulseek file once, monotonically."""
+        config = self._current_config
+        if not config or config.source != "soulseek":
+            return
+        total = total or self._soulseek_total_items
+        if total <= 0 or not item_id:
+            return
+        if item_id in self._soulseek_processed_ids:
+            return
+        self._soulseek_processed_ids.add(item_id)
+        self._soulseek_completed_items = min(
+            self._soulseek_completed_items + 1, total
+        )
+        percent = (self._soulseek_completed_items / total) * 100
+        self.view.update_total_progress(
+            percent, self._soulseek_completed_items, total
+        )
+
     def on_skipped_entry(self, entry: dict, reason_key: str):
         """Handle a Soulseek skipped/failed file."""
-        self._invoker.invoke(lambda e=entry, k=reason_key: self.view.add_skipped_entry(
-            e, t(k), k))
+        def update():
+            item_id = entry.get("id")
+            if item_id:
+                self._register_soulseek_completed(
+                    item_id, self._soulseek_total_items
+                )
+            self.view.add_skipped_entry(entry, t(reason_key), reason_key)
+
+        self._invoker.invoke(update)
     
     def _fetch_and_start_download(self, config):
         """Fetch video information and start download (runs in separate thread)."""
@@ -281,6 +310,9 @@ class ApplicationController:
         self._current_dl_percent = 0.0
         self._current_element_duration = 0.0
         self._displayed_track_index = 0
+        self._soulseek_total_items = 0
+        self._soulseek_completed_items = 0
+        self._soulseek_processed_ids = set()
 
         self.view.hide_fetching_progress()
         self.view.show_progress_widgets(config.is_playlist)
@@ -291,7 +323,8 @@ class ApplicationController:
                 or len(video_info.get("entries", []) or [])
             )
             if total:
-                self.view.update_total_progress(0.0, 1, total)
+                self._soulseek_total_items = total
+                self.view.update_total_progress(0.0, 0, total)
         
         if config.is_playlist:
             self.view.set_eta_callback(self._compute_eta_for_timer)
@@ -564,19 +597,6 @@ class ApplicationController:
                 info_dict = progress_data.get('info_dict', {})
                 self.update_playlist_display_from_hook(video_info, info_dict, video_index)
                 self._current_element_duration = info_dict.get('duration', 0) or 0
-
-                if (self._current_config.source == "soulseek"):
-                    total = (
-                        info_dict.get('n_entries')
-                        or (video_info or {}).get('playlist_count')
-                        or len((video_info or {}).get('entries', []) or [])
-                        or 0
-                    )
-                    if total:
-                        percent = (video_index / total) * 100
-                        self.view.update_total_progress(
-                            percent, video_index + 1, total
-                        )
             else:
                 self.update_single_video_display(video_info)
             
@@ -631,9 +651,11 @@ class ApplicationController:
             else:
                 song_name = t("download.processing_element", index=video_index + 1)
                 
-            if playlist_length > 0:
+            if playlist_length > 0 and config.source != "soulseek":
                 total_percentage = ((video_index + 1) / playlist_length) * 100
-                self.view.update_total_progress(total_percentage, video_index + 1, playlist_length)
+                self.view.update_total_progress(
+                    total_percentage, video_index + 1, playlist_length
+                )
         else:
             song_name = t("download.processing_single", title=title)
         
@@ -653,7 +675,16 @@ class ApplicationController:
         self._current_dl_percent = 0.0
         self._current_element_duration = 0.0
         self._playlist_current_index += 1
-        self._invoker.invoke(lambda: self.view.show_normalize_feedback(info))
+
+        def update():
+            item_id = info.get("id")
+            if item_id:
+                self._register_soulseek_completed(
+                    item_id, self._soulseek_total_items
+                )
+            self.view.show_normalize_feedback(info)
+
+        self._invoker.invoke(update)
     
     def on_stop_download(self):
         """Handle stop button click — cancel the running download."""

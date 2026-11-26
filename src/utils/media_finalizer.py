@@ -744,6 +744,7 @@ def finalize_media(file_path: str, info: Dict, config: DownloadConfig, *,
 
     track_info = {
         'type': 'track_summary',
+        'id': info.get('id'),
         'volume': None,
         'metadata_found': bool(original_tags.get('artist') and original_tags.get('album')),
         'lyrics_found': bool(original_tags.get('has_lyrics')),

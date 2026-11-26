@@ -134,7 +134,7 @@ class ProgressUpdatesMixin:
         self.total_progress.setValue(int(percentage * 10))
         if percentage >= 100:
             self.total_progress.setFormat(t("progress.done"))
-        elif current > 0 and total > 0:
+        elif total > 0:
             self.total_progress.setFormat(t("progress.element_of", current=current, total=total))
         else:
             self.total_progress.setFormat(f"{percentage:.1f}%")
