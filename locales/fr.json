@@ -302,6 +302,7 @@
   "soulseek.reason.transfer_failed": "Échec du transfert",
   "soulseek.results.title": "Résultats Soulseek",
   "soulseek.results.title_count": "{count} résultat{count_s} Soulseek",
+  "soulseek.results.title_count_limited": "{shown} résultat{shown_s} affiché{shown_s} sur {total} — {selected} sélectionné{selected_s}",
   "soulseek.results.title_count_selected": "{count} résultat{count_s} Soulseek — {selected} sélectionné{selected_s}",
   "soulseek.settings.account_note": "Pas encore de compte ? Choisis simplement un identifiant libre et un mot de passe : le compte est créé automatiquement à la première connexion. Soulseek n'offre pas de récupération par e-mail, garde donc ce mot de passe.",
   "soulseek.settings.connected": "Connecté en tant que {username}.",

@@ -11,8 +11,11 @@ from utils.i18n_utils import t, plural_suffix
 from utils.settings_utils import settings_manager
 
 from soulseek.models import SoulseekFile, is_audio
+from soulseek.search import normalize_text
 from ..common.table_style import apply_table_style
 from ..progress_tab.widgets import TextProgressBar
+
+_MAX_DISPLAYED_RESULTS = 500
 
 
 class _SoulseekResultsTable(QTableWidget):
@@ -169,7 +172,10 @@ class SoulseekResultsMixin:
         header.setSectionResizeMode(0, QHeaderView.Fixed)
         header.setStretchLastSection(True)
         header.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        header.setSortIndicatorShown(False)
+        header.setSectionsClickable(True)
         self.soulseek_results_table.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.soulseek_results_table.setSortingEnabled(False)
 
         header.resizeSection(0, 28)
         default_widths = [130, 150, 130, 70, 85, 75, 70, 110]
@@ -189,6 +195,9 @@ class SoulseekResultsMixin:
         self._soulseek_checkboxes: List[QCheckBox] = []
         self._soulseek_holders: List[QWidget] = []
         self._soulseek_result_count = None
+        self._soulseek_total_count = None
+        self._sort_column = -1
+        self._sort_order = Qt.AscendingOrder
         self._hover_painted_row = -1
         self._check_anchor = None
         self._suppress_check_updates = False
@@ -201,6 +210,7 @@ class SoulseekResultsMixin:
         self.soulseek_results_table.rowPressed.connect(self._on_results_row_pressed)
         self.soulseek_results_table.rowDragged.connect(self._on_results_row_dragged)
         self.soulseek_results_table.dragFinished.connect(self._on_results_drag_finished)
+        header.sectionClicked.connect(self._on_results_header_clicked)
 
     # ------------------------------------------------------------------
     # Column widths
@@ -261,13 +271,28 @@ class SoulseekResultsMixin:
             self.results_group.setTitle(t("soulseek.results.title"))
             return
 
+        total = getattr(self, "_soulseek_total_count", None) or count
+        selected = len(self.get_soulseek_selection())
+
+        if total > count:
+            self.results_group.setTitle(
+                t(
+                    "soulseek.results.title_count_limited",
+                    shown=count,
+                    shown_s=plural_suffix(count),
+                    total=total,
+                    selected=selected,
+                    selected_s=plural_suffix(selected),
+                )
+            )
+            return
+
         if count == 0:
             self.results_group.setTitle(
                 t("soulseek.results.title_count", count=0, count_s=plural_suffix(0))
             )
             return
 
-        selected = len(self.get_soulseek_selection())
         self.results_group.setTitle(
             t(
                 "soulseek.results.title_count_selected",
@@ -281,6 +306,10 @@ class SoulseekResultsMixin:
     def show_soulseek_searching(self):
         self.show_soulseek_results_panel(True)
         self._soulseek_result_count = None
+        self._soulseek_total_count = None
+        self._sort_column = -1
+        self._sort_order = Qt.AscendingOrder
+        self.soulseek_results_table.horizontalHeader().setSortIndicatorShown(False)
         self._update_results_title()
         self.soulseek_results_table.setRowCount(0)
         self.soulseek_results_table.clear_hover()
@@ -317,26 +346,94 @@ class SoulseekResultsMixin:
         self._stop_soulseek_progress()
         # Only audio files belong in the Soulseek results list.
         files = [file for file in files if is_audio(file.filename)]
-        self._soulseek_files = list(files)
-        self._update_results_title(len(files))
+        self._soulseek_total_count = len(files)
+        files = files[:_MAX_DISPLAYED_RESULTS]
+        self._soulseek_result_count = len(files)
+        self._sort_column = -1
+        self._sort_order = Qt.AscendingOrder
+        self.soulseek_results_table.horizontalHeader().setSortIndicatorShown(False)
+        self._update_results_title()
+        self._populate_results(files)
 
+    @staticmethod
+    def _file_key(file: SoulseekFile):
+        return (file.username or "", (file.filename or "").replace("\\", "/").lower())
+
+    @staticmethod
+    def _sort_key(file: SoulseekFile, column: int):
+        if column == 1:
+            return normalize_text(file.artist)
+        if column == 2:
+            return normalize_text(file.title or file.basename)
+        if column == 3:
+            return normalize_text(file.album)
+        if column == 4:
+            return (file.extension or "").lower()
+        if column == 5:
+            return file.effective_bitrate
+        if column == 6:
+            return int(file.size or 0)
+        if column == 7:
+            return int(file.length or 0)
+        if column == 8:
+            return normalize_text(file.username)
+        return ""
+
+    def _on_results_header_clicked(self, column: int):
+        """Sort the results by the clicked column (except the checkbox column)."""
+        if column == 0 or not self._soulseek_files:
+            return
+        if column == self._sort_column:
+            self._sort_order = (
+                Qt.DescendingOrder
+                if self._sort_order == Qt.AscendingOrder
+                else Qt.AscendingOrder
+            )
+        else:
+            self._sort_column = column
+            self._sort_order = Qt.AscendingOrder
+
+        checked = {self._file_key_from_selection(item) for item in self.get_soulseek_selection()}
+        files = sorted(
+            self._soulseek_files,
+            key=lambda file: self._sort_key(file, column),
+            reverse=self._sort_order == Qt.DescendingOrder,
+        )
+        self._populate_results(files, checked_keys=checked)
+
+        header = self.soulseek_results_table.horizontalHeader()
+        header.setSortIndicatorShown(True)
+        header.setSortIndicator(column, self._sort_order)
+
+    @staticmethod
+    def _file_key_from_selection(item: dict):
+        return (
+            item.get("username", "") or "",
+            str(item.get("filename", "") or "").replace("\\", "/").lower(),
+        )
+
+    def _populate_results(self, files: List[SoulseekFile], checked_keys=None):
         table = self.soulseek_results_table
+        table.setUpdatesEnabled(False)
         table.setRowCount(0)
         table.clear_hover()
         self._hover_painted_row = -1
+        self._soulseek_files = list(files)
         self._soulseek_checkboxes = []
         self._soulseek_holders = []
         self._check_anchor = None
         self._suppress_check_updates = False
         self._reset_drag_state()
         if not files:
+            self._update_selection_count()
+            table.setUpdatesEnabled(True)
             return
 
+        checked_keys = checked_keys or set()
         table.setRowCount(len(files))
-        self._check_anchor = None
         for row, file in enumerate(files):
             checkbox = QCheckBox()
-            checkbox.setChecked(False)
+            checkbox.setChecked(self._file_key(file) in checked_keys)
             checkbox.setCursor(Qt.PointingHandCursor)
             checkbox.setFocusPolicy(Qt.NoFocus)
             checkbox.stateChanged.connect(
@@ -373,6 +470,7 @@ class SoulseekResultsMixin:
                 table.setItem(row, column, item)
 
         self._update_selection_count()
+        table.setUpdatesEnabled(True)
 
     # ------------------------------------------------------------------
     # Selection / hover

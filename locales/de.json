@@ -302,6 +302,7 @@
   "soulseek.reason.transfer_failed": "Übertragung fehlgeschlagen",
   "soulseek.results.title": "Soulseek-Ergebnisse",
   "soulseek.results.title_count": "{count} Soulseek-Treffer",
+  "soulseek.results.title_count_limited": "{shown} von {total} Soulseek-Treffern angezeigt — {selected} ausgewählt",
   "soulseek.results.title_count_selected": "{count} Soulseek-Treffer — {selected} ausgewählt",
   "soulseek.settings.account_note": "Noch kein Konto? Wähle einfach einen freien Benutzernamen und ein Passwort: Das Konto wird bei der ersten Verbindung automatisch erstellt. Soulseek bietet keine Wiederherstellung per E-Mail, bewahre das Passwort also sicher auf.",
   "soulseek.settings.connected": "Verbunden als {username}.",

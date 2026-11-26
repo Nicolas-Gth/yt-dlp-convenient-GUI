@@ -302,6 +302,7 @@
   "soulseek.reason.transfer_failed": "Overdracht mislukt",
   "soulseek.results.title": "Soulseek-resultaten",
   "soulseek.results.title_count": "{count} Soulseek-resultaat{count_s}",
+  "soulseek.results.title_count_limited": "{shown} van {total} Soulseek-resultaten getoond — {selected} geselecteerd",
   "soulseek.results.title_count_selected": "{count} Soulseek-resultaat{count_s} — {selected} geselecteerd",
   "soulseek.settings.account_note": "Nog geen account? Kies een vrije gebruikersnaam en een wachtwoord: het account wordt automatisch aangemaakt bij de eerste verbinding. Soulseek biedt geen herstel via e-mail, dus bewaar dit wachtwoord goed.",
   "soulseek.settings.connected": "Verbonden als {username}.",
