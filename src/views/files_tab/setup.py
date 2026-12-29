@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from PySide6.QtWidgets import (
     QVBoxLayout, QHBoxLayout, QWidget, QTableWidget, QTableWidgetItem,
     QHeaderView, QAbstractItemView, QFrame, QSplitter, QLabel,
@@ -15,6 +17,32 @@ from utils.theme_utils import muted_icon, themed_icon
 from .widgets import _ArtworkLabel, _SeekSlider, _ArtworkWrapper, _ArtworkEditable
 from ..common.splitter_state import PersistedSplitter
 from ..common.table_widgets import AppTableWidget
+
+
+def _silence_qt_ffmpeg_logs():
+    """Raise FFmpeg's log level to errors so media metadata dumps stay quiet.
+
+    Called after Qt has loaded its FFmpeg multimedia plugin and the bundled
+    libavutil, since the plugin resets the log level when initialising.
+    """
+    import ctypes
+    import PySide6
+
+    qt_root = Path(PySide6.__file__).resolve().parent / "Qt"
+    candidates = []
+    for subdir in ("lib", "bin", "plugins/multimedia"):
+        directory = qt_root / subdir
+        if not directory.is_dir():
+            continue
+        for pattern in ("libavutil.so*", "libavutil*.dylib", "avutil*.dll"):
+            candidates.extend(sorted(directory.glob(pattern)))
+    for path in candidates:
+        try:
+            lib = ctypes.CDLL(str(path))
+            lib.av_log_set_level(16)  # AV_LOG_ERROR
+            return
+        except (OSError, AttributeError):
+            continue
 
 
 class FilesSetupMixin:
@@ -225,6 +253,7 @@ class FilesSetupMixin:
         # Audio/video player
         self._audio_output = QAudioOutput()
         self._media_player = QMediaPlayer()
+        _silence_qt_ffmpeg_logs()
         self._media_player.setAudioOutput(self._audio_output)
         self._video_widget = QVideoWidget()
         self._video_widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
