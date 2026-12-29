@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 from models import DownloadConfig, DownloadProgress
+from utils.i18n_utils import t
 from utils.media_finalizer import finalize_media
 from utils.notification_utils import send_completion_notification
 
@@ -23,7 +24,7 @@ from soulseek.daemon import (
     SlskdUnavailable,
     SoulseekCredentialsMissing,
 )
-from soulseek.search import group_by_folder, selection_to_entry
+from soulseek.search import selection_to_entry
 
 
 class SoulseekController:
@@ -54,6 +55,7 @@ class SoulseekController:
         self._client: Optional[SlskdClient] = None
         self._current_config: Optional[DownloadConfig] = None
         self._transfer_ids: Dict[Tuple[str, str], Tuple[str, str]] = {}
+        self._enqueued_users: set = set()
         self._search_sequence = 0
         self._client_lock = threading.Lock()
 
@@ -121,10 +123,9 @@ class SoulseekController:
             )
             if token != self._search_sequence:
                 return
-            groups = group_by_folder(files)
             self._emit_status(f"results:{len(files)}")
             if self.search_results_callback:
-                self.search_results_callback(files, groups)
+                self.search_results_callback(files)
         except SoulseekCredentialsMissing as exc:
             if token == self._search_sequence:
                 self._emit_search_error(str(exc))
@@ -173,21 +174,10 @@ class SoulseekController:
         """Wait until slskd is logged in to the Soulseek network."""
         if status_cb:
             status_cb("login")
-        deadline = time.monotonic() + timeout
-        last_state = {}
-        while time.monotonic() < deadline:
-            try:
-                last_state = client.server()
-            except SlskdError:
-                last_state = {}
-            if last_state.get("isLoggedIn") or last_state.get("IsLoggedIn"):
-                return
-            time.sleep(0.6)
+        if client.wait_for_login(timeout=timeout):
+            return
         tail = self._daemon.log_tail() if self._daemon else ""
-        message = (
-            "The Soulseek login failed. The username may already be taken, "
-            "or the network is unreachable."
-        )
+        message = t("soulseek.settings.login_failed")
         if tail:
             message += "\n\n" + tail
         raise SlskdUnavailable(message)
@@ -321,18 +311,26 @@ class SoulseekController:
 
     def cancel_download(self) -> None:
         self._cancelled = True
-        client = self._client
-        if client is not None:
-            for username in {user for user, _ in self._transfer_ids.values()}:
-                client.cancel_user_downloads(username)
+        self._cancel_transfers()
         print("[soulseek] Cancellation requested")
 
     def start_download(self, config: DownloadConfig) -> None:
         self._cancelled = False
         self._current_config = config
         self._transfer_ids.clear()
+        self._enqueued_users.clear()
         thread = threading.Thread(target=self._download_process, args=(config,), daemon=True)
         thread.start()
+
+    def _cancel_transfers(self) -> None:
+        client = self._client
+        if client is None:
+            return
+        for username in set(self._enqueued_users):
+            try:
+                client.cancel_user_downloads(username)
+            except Exception as exc:
+                print(f"[soulseek] Could not cancel downloads for {username}: {exc}")
 
     def _download_process(self, config: DownloadConfig) -> None:
         """Monitor slskd transfers while a worker finalizes completed files."""
@@ -354,9 +352,12 @@ class SoulseekController:
         except Exception as exc:  # pragma: no cover - defensive
             error_message = f"Soulseek download failed: {exc}"
         finally:
+            if error_message or self._cancelled:
+                self._cancel_transfers()
             finalize_queue.put(None)
             worker.join()
             self._transfer_ids.clear()
+            self._enqueued_users.clear()
 
         if error_message:
             self._cleanup_partial_files()
@@ -378,12 +379,13 @@ class SoulseekController:
         client = self._ensure_client(self._emit_status)
         selection = config.soulseek_selection or []
         if not selection:
-            raise SlskdError("No Soulseek file selected.")
+            raise SlskdError(t("soulseek.error.no_selection"))
 
         entries = self._entry_map(config, selection)
 
         pending = {self._transfer_key(item.get("username", ""), item.get("filename", ""))
                    for item in selection}
+        ignored_transfer_ids = self._existing_terminal_transfer_ids(client, pending)
 
         by_user: Dict[str, List[dict]] = {}
         for item in selection:
@@ -392,6 +394,7 @@ class SoulseekController:
         for username, items in by_user.items():
             keys = {self._transfer_key(item.get("username", ""), item.get("filename", ""))
                     for item in items}
+            self._enqueued_users.add(username)
             try:
                 client.enqueue_downloads(username, items)
             except SlskdError as exc:
@@ -412,6 +415,8 @@ class SoulseekController:
                     continue
 
                 transfer_id = transfer.get("id")
+                if transfer_id and str(transfer_id) in ignored_transfer_ids.get(key, set()):
+                    continue
                 if transfer_id:
                     self._transfer_ids[key] = (username, str(transfer_id))
 
@@ -430,14 +435,14 @@ class SoulseekController:
                         finalized.add(key)
                         self._emit_progress(transfer, entry, "finished", 100.0)
                         local_path = self._resolve_local_path(
-                            self._daemon.downloads_dir, filename
+                            self._daemon.downloads_dir, filename, username
                         )
                         for _ in range(5):
                             if local_path or self._cancelled:
                                 break
                             time.sleep(0.4)
                             local_path = self._resolve_local_path(
-                                self._daemon.downloads_dir, filename
+                                self._daemon.downloads_dir, filename, username
                             )
                         if local_path:
                             finalize_queue.put((str(local_path), dict(entry)))
@@ -452,11 +457,29 @@ class SoulseekController:
 
             time.sleep(0.75)
 
-        if self._cancelled:
-            client = self._client
-            if client is not None:
-                for username in {user for user, _ in self._transfer_ids.values()}:
-                    client.cancel_user_downloads(username)
+    @staticmethod
+    def _existing_terminal_transfer_ids(client: SlskdClient, pending: set) -> Dict[Tuple[str, str], set]:
+        """Snapshot old completed/failed transfers so they are not mistaken for new ones."""
+        try:
+            downloads = client.downloads()
+        except SlskdError:
+            return {}
+        ignored: Dict[Tuple[str, str], set] = {}
+        for transfer in client.iter_transfers(downloads):
+            key = SoulseekController._transfer_key(
+                transfer.get("username", ""), transfer.get("filename", "")
+            )
+            if key not in pending:
+                continue
+            state = client.transfer_state(transfer)
+            if any(token in state for token in (
+                "completed", "succeeded", "errored", "rejected",
+                "timedout", "cancelled", "aborted",
+            )):
+                transfer_id = transfer.get("id")
+                if transfer_id:
+                    ignored.setdefault(key, set()).add(str(transfer_id))
+        return ignored
 
     def _finalize_worker(self, config: DownloadConfig, jobs) -> None:
         """Finalize completed files sequentially, off the monitoring thread."""
@@ -470,6 +493,12 @@ class SoulseekController:
 
                 file_path, entry = job
                 info = dict(entry)
+                soulseek = entry.get("soulseek") or {}
+                live = self._live_video_entry(
+                    soulseek.get("username", ""), soulseek.get("filename", "")
+                )
+                if live and live.get("cover_data"):
+                    info["cover_data"] = live["cover_data"]
                 info["filepath"] = file_path
                 final_path = finalize_media(
                     file_path, info, config,
@@ -515,8 +544,30 @@ class SoulseekController:
         for index, item in enumerate(selection, start=1):
             entry = selection_to_entry(item, index, total)
             key = self._transfer_key(item.get("username", ""), item.get("filename", ""))
+            live = self._live_video_entry(item.get("username", ""), item.get("filename", ""))
+            if live and live.get("cover_data"):
+                entry["cover_data"] = live["cover_data"]
             entries[key] = entry
         return entries
+
+    def _live_video_entry(self, username: str, filename: str) -> Optional[dict]:
+        info = self.video_infos
+        if not isinstance(info, dict):
+            return None
+        entries = info.get("entries")
+        if not isinstance(entries, list):
+            entries = [info]
+        target = self._transfer_key(username, filename)
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            soulseek = entry.get("soulseek") or {}
+            key = self._transfer_key(
+                soulseek.get("username", ""), soulseek.get("filename", "")
+            )
+            if key == target:
+                return entry
+        return None
 
     def _emit_progress(self, transfer: dict, entry: dict, status: str, percent: float) -> None:
         if not self.progress_callback:
@@ -565,7 +616,8 @@ class SoulseekController:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _resolve_local_path(downloads_dir: Path, remote_filename: str) -> Optional[Path]:
+    def _resolve_local_path(downloads_dir: Path, remote_filename: str,
+                            username: str = "") -> Optional[Path]:
         path = (remote_filename or "").replace("\\", "/")
         parts = [part for part in path.split("/") if part and part not in (".", "..")]
         if parts and ":" in parts[0]:
@@ -573,37 +625,35 @@ class SoulseekController:
         if not parts:
             return None
 
-        candidate = Path(downloads_dir).joinpath(*parts)
-        if candidate.is_file():
-            return candidate
+        root = Path(downloads_dir)
+        candidates = [root.joinpath(*parts)]
+        if username:
+            candidates.insert(0, root / username / Path(*parts))
+            candidates.append(root / username / parts[-1])
+        for candidate in candidates:
+            if candidate.is_file():
+                return candidate
 
         # slskd's local layout can vary; fall back to a filename search.
         basename = parts[-1]
         try:
-            matches = [p for p in Path(downloads_dir).rglob(basename) if p.is_file()]
+            matches = [p for p in root.rglob(basename) if p.is_file()]
         except OSError:
             matches = []
         if not matches:
             return None
+        if username:
+            user_matches = [
+                p for p in matches
+                if username.lower() in {part.lower() for part in p.parts}
+            ]
+            if user_matches:
+                matches = user_matches
         return max(matches, key=lambda p: p.stat().st_mtime)
 
     # ------------------------------------------------------------------
     # Connection test (used by the settings dialog)
     # ------------------------------------------------------------------
-
-    def test_connection(self) -> str:
-        """Start the daemon and verify the Soulseek login. Blocking."""
-        client = self._ensure_client()
-        state = client.server()
-        if not (state.get("isConnected") or state.get("IsConnected")):
-            raise SlskdUnavailable("slskd is running but not connected to Soulseek.")
-        if not (state.get("isLoggedIn") or state.get("IsLoggedIn")):
-            tail = self._daemon.log_tail() if self._daemon else ""
-            raise SlskdUnavailable(
-                "The Soulseek login failed. The username may already be taken."
-                + ("\n\n" + tail if tail else "")
-            )
-        return state.get("username") or ""
 
     def shutdown(self) -> None:
         if self._daemon is not None:

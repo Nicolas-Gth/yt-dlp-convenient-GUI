@@ -1,8 +1,10 @@
 """Soulseek settings dialog (credentials, sharing, daemon test)."""
 from __future__ import annotations
 
+import shutil
+import tempfile
 import threading
-import time
+from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import (
@@ -32,20 +34,22 @@ class _ConnectionTest(threading.Thread):
 
     def run(self):
         daemon = None
+        temp_dir = tempfile.mkdtemp(prefix="yt-dlp-gui-slskd-test-")
         try:
-            daemon = SlskdDaemon(self.settings)
+            # Use an isolated runtime directory so testing credentials can never
+            # kill, reuse, or overwrite the daemon of the main application.
+            daemon = SlskdDaemon(self.settings, app_dir=Path(temp_dir))
             client = daemon.ensure_running(progress_cb=self._status)
             self.signals.status.emit(t("soulseek.settings.waiting_login"))
 
-            deadline = time.monotonic() + 30.0
-            last_state = {}
-            while time.monotonic() < deadline:
-                last_state = client.server()
-                if last_state.get("isLoggedIn") or last_state.get("IsLoggedIn"):
-                    username = last_state.get("username") or self.settings.get("soulseek_username", "")
-                    self.signals.ok.emit(str(username))
-                    return
-                time.sleep(0.75)
+            state = client.wait_for_login(timeout=30.0)
+            if state:
+                username = (
+                    state.get("username")
+                    or self.settings.get("soulseek_username", "")
+                )
+                self.signals.ok.emit(str(username))
+                return
 
             tail = daemon.log_tail()
             message = t("soulseek.settings.login_failed")
@@ -57,6 +61,7 @@ class _ConnectionTest(threading.Thread):
         finally:
             if daemon is not None and not daemon._reused_local:
                 daemon.stop()
+            shutil.rmtree(temp_dir, ignore_errors=True)
 
     def _status(self, status: str):
         if status == "download":

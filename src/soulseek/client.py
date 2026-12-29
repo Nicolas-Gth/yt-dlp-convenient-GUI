@@ -123,6 +123,25 @@ class SlskdClient:
         except SlskdError:
             return False
 
+    def wait_for_login(self, timeout: float = 30.0, poll_interval: float = 0.6) -> dict:
+        """Wait until slskd is logged in to the Soulseek server.
+
+        Returns the flattened server state once logged in, or an empty dict on
+        timeout. Authentication errors are raised immediately.
+        """
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                state = self.server()
+            except SlskdAuthError:
+                raise
+            except SlskdError:
+                state = {}
+            if state.get("isLoggedIn") or state.get("IsLoggedIn"):
+                return state
+            time.sleep(poll_interval)
+        return {}
+
     # ------------------------------------------------------------------
     # Searches
     # ------------------------------------------------------------------
@@ -169,18 +188,23 @@ class SlskdClient:
         search_id = state.get("id") or state.get("Id")
         deadline = time.monotonic() + max_wait
         current = state
-        while time.monotonic() < deadline:
-            if current.get("isComplete") or current.get("IsComplete"):
-                break
-            time.sleep(poll_interval)
-            current = self.get_search(search_id)
-            if on_update:
-                on_update(current)
-        if not (current.get("isComplete") or current.get("IsComplete")):
-            print(f"[soulseek] Search timed out after {max_wait:.0f}s, using partial results")
-        # Keep the identifier so the caller can delete the search later.
-        current.setdefault("id", search_id)
-        return current
+        try:
+            while time.monotonic() < deadline:
+                if current.get("isComplete") or current.get("IsComplete"):
+                    break
+                time.sleep(poll_interval)
+                current = self.get_search(search_id)
+                if on_update:
+                    on_update(current)
+            if not (current.get("isComplete") or current.get("IsComplete")):
+                print(f"[soulseek] Search timed out after {max_wait:.0f}s, using partial results")
+            # Keep the identifier so the caller can delete the search later.
+            current.setdefault("id", search_id)
+            return current
+        except Exception:
+            if search_id:
+                self.delete_search(search_id)
+            raise
 
     def get_search_responses(self, search_id: str) -> list:
         """Return the responses of a search through its dedicated endpoint."""
@@ -201,56 +225,55 @@ class SlskdClient:
             # Locked files are shown by the API in a separate list; skip them.
         return files
 
-    @staticmethod
-    def responses_to_files(state: dict) -> List[SoulseekFile]:
-        """Flatten a search state into ``SoulseekFile`` objects."""
-        return SlskdClient.files_from_responses(
-            (state or {}).get("responses") or []
-        )
-
     def search_files(self, text: str, *, prefer_lossless: bool = True,
                      min_bitrate: int = 0, max_wait: float = 120.0,
                      on_update: Optional[Callable[[dict], None]] = None
                      ) -> List[SoulseekFile]:
-        state = self.search(text, max_wait=max_wait, on_update=on_update)
-        if not (state.get("isComplete") or state.get("IsComplete")):
-            raise SlskdError(t("soulseek.error.search_timeout"))
+        state = None
+        search_id = None
+        try:
+            state = self.search(text, max_wait=max_wait, on_update=on_update)
+            search_id = state.get("id") or state.get("Id") or ""
+            if not (state.get("isComplete") or state.get("IsComplete")):
+                raise SlskdError(t("soulseek.error.search_timeout"))
 
-        search_id = state.get("id") or state.get("Id") or ""
-        responses = state.get("responses") or []
-        expected = state.get("responseCount") or state.get("fileCount") or 0
+            responses = state.get("responses") or []
+            expected = state.get("responseCount") or state.get("fileCount") or 0
 
-        # slskd can report the search as complete a fraction of a second
-        # before its responses are readable. Retry briefly before giving up.
-        if not responses and expected and search_id:
-            for _attempt in range(6):
-                time.sleep(0.5)
-                try:
-                    responses = self.get_search_responses(search_id)
-                except SlskdError as exc:
-                    print(f"[soulseek] Could not read search responses: {exc}")
-                    responses = []
-                if responses:
-                    break
-            if not responses:
-                try:
-                    refreshed = self.get_search(search_id, include_responses=True)
-                    responses = refreshed.get("responses") or []
-                except SlskdError:
-                    pass
-            if not responses:
-                print(
-                    f"[soulseek] Search complete but returned no responses "
-                    f"(fileCount={state.get('fileCount')}, "
-                    f"responseCount={state.get('responseCount')})"
-                )
+            # slskd can report the search as complete a fraction of a second
+            # before its responses are readable. Retry briefly before giving up.
+            if not responses and expected and search_id:
+                for _attempt in range(6):
+                    time.sleep(0.5)
+                    try:
+                        responses = self.get_search_responses(search_id)
+                    except SlskdError as exc:
+                        print(f"[soulseek] Could not read search responses: {exc}")
+                        responses = []
+                    if responses:
+                        break
+                if not responses:
+                    try:
+                        refreshed = self.get_search(search_id, include_responses=True)
+                        responses = refreshed.get("responses") or []
+                    except SlskdError:
+                        pass
+                if not responses:
+                    print(
+                        f"[soulseek] Search complete but returned no responses "
+                        f"(fileCount={state.get('fileCount')}, "
+                        f"responseCount={state.get('responseCount')})"
+                    )
 
-        return rank_files(
-            self.files_from_responses(responses),
-            query=text,
-            prefer_lossless=prefer_lossless,
-            min_bitrate=min_bitrate,
-        )
+            return rank_files(
+                self.files_from_responses(responses),
+                query=text,
+                prefer_lossless=prefer_lossless,
+                min_bitrate=min_bitrate,
+            )
+        finally:
+            if search_id:
+                self.delete_search(search_id)
 
     # ------------------------------------------------------------------
     # Transfers
@@ -271,17 +294,6 @@ class SlskdClient:
 
     def downloads(self) -> list:
         return self._request("GET", "/api/v0/transfers/downloads", timeout=20) or []
-
-    def cancel_download(self, username: str, transfer_id: str) -> None:
-        try:
-            self._request(
-                "DELETE",
-                f"/api/v0/transfers/downloads/{urllib.parse.quote(username, safe='')}/"
-                f"{urllib.parse.quote(str(transfer_id), safe='')}",
-                timeout=10,
-            )
-        except SlskdError as exc:
-            print(f"[soulseek] Could not cancel transfer: {exc}")
 
     def cancel_user_downloads(self, username: str) -> None:
         try:

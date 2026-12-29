@@ -224,8 +224,8 @@ class ApplicationController:
 
         self._invoker.invoke(update)
 
-    def on_soulseek_results(self, files, groups):
-        self._invoker.invoke(lambda: self.view.show_soulseek_results(files, groups))
+    def on_soulseek_results(self, files):
+        self._invoker.invoke(lambda: self.view.show_soulseek_results(files))
 
     def on_soulseek_cover(self, key, cover_data: bytes):
         """Update the progress thumbnail when an early cover arrives."""

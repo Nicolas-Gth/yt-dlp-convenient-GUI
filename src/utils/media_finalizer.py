@@ -230,25 +230,35 @@ def read_source_tags(path: str) -> Dict[str, Any]:
     return tags
 
 
-def _apply_source_tags_to_info(info: Dict, source_tags: Dict[str, Any]) -> Dict:
-    """Fill gaps in *info* using the tags already embedded in the file."""
+def _apply_source_tags_to_info(info: Dict, source_tags: Dict[str, Any],
+                               prefer_source_tags: bool = False) -> Dict:
+    """Fill gaps in *info* using the tags already embedded in the file.
+
+    With ``prefer_source_tags`` the embedded values override the metadata
+    guessed from the filename / search result, which is what Soulseek wants
+    when preserving the original file tags across a conversion.
+    """
     info = dict(info)
-    if not _get_artist(info) and source_tags.get('artist'):
+    if source_tags.get('artist') and (prefer_source_tags or not _get_artist(info)):
         info['artist'] = source_tags['artist']
         info['artists'] = [source_tags['artist']]
-    if not info.get('track') and source_tags.get('title'):
+    if source_tags.get('title') and (prefer_source_tags or not info.get('track')):
         info['track'] = source_tags['title']
-    if not info.get('album') and source_tags.get('album'):
+    if source_tags.get('album') and (prefer_source_tags or not info.get('album')):
         info['album'] = source_tags['album']
-    if not info.get('release_year') and source_tags.get('date'):
-        date = str(source_tags['date'])
-        if len(date) >= 4 and date[:4].isdigit():
-            info['release_year'] = date[:4]
-    if not info.get('genre') and source_tags.get('genre'):
+    date = str(source_tags.get('date') or '')
+    if (len(date) >= 4 and date[:4].isdigit()
+            and (prefer_source_tags or not info.get('release_year'))):
+        info['release_year'] = date[:4]
+    if source_tags.get('genre') and (prefer_source_tags or not info.get('genre')):
         info['genre'] = source_tags['genre']
-    if not info.get('tracknumber') and source_tags.get('track_number'):
+    if source_tags.get('track_number') and (
+        prefer_source_tags or not info.get('tracknumber')
+    ):
         info['tracknumber'] = source_tags['track_number']
-    if not info.get('track_total') and source_tags.get('total_tracks'):
+    if source_tags.get('total_tracks') and (
+        prefer_source_tags or not info.get('track_total')
+    ):
         info['track_total'] = source_tags['total_tracks']
     return info
 
@@ -417,7 +427,8 @@ def _convert_if_needed(file_path: str, config: DownloadConfig) -> Optional[str]:
     ext = os.path.splitext(file_path)[1].lower()
 
     if target in ('', 'original', 'flac', 'm4a', 'best'):
-        _normalize_in_place(file_path, config)
+        if config.normalize_volume and not _normalize_in_place(file_path, config):
+            print(f"Warning: normalization failed for {file_path}; keeping original audio")
         return file_path
 
     source_bitrate = probe_audio_bitrate(file_path)
@@ -727,7 +738,9 @@ def finalize_media(file_path: str, info: Dict, config: DownloadConfig, *,
     source_tags = read_source_tags(file_path)
     original_tags = dict(source_tags)
     original_cover = read_embedded_cover(file_path) if original_tags.get('has_cover') else None
-    info = _apply_source_tags_to_info(info, source_tags)
+    info = _apply_source_tags_to_info(
+        info, source_tags, prefer_source_tags=preserve_source_tags
+    )
 
     converted = _convert_if_needed(file_path, config)
     if converted is None:

@@ -28,11 +28,12 @@ from pathlib import Path
 from typing import Callable, Dict, Optional
 
 from utils.config_paths import ensure_dir, get_data_dir, harden_file
+from utils.i18n_utils import t
 
 from .client import SlskdClient, SlskdError
 
-_RELEASES_URL = "https://api.github.com/repos/slskd/slskd/releases/latest"
 _PINNED_VERSION = "0.26.2"
+_RELEASES_URL = "https://api.github.com/repos/slskd/slskd/releases/tags/{version}"
 _PINNED_URL = "https://github.com/slskd/slskd/releases/download/{version}/{asset}"
 
 
@@ -91,7 +92,7 @@ def _download_release(progress_cb: Optional[Callable[[int, int], None]] = None) 
     digest = ""
 
     try:
-        release = _http_json(_RELEASES_URL)
+        release = _http_json(_RELEASES_URL.format(version=version))
         version = (release.get("tag_name") or version).lstrip("v")
         for candidate in release.get("assets") or []:
             name = candidate.get("name", "")
@@ -197,9 +198,9 @@ def _yaml_string(value: str) -> str:
 class SlskdDaemon:
     """Starts, monitors and stops a local slskd instance."""
 
-    def __init__(self, settings: Dict):
+    def __init__(self, settings: Dict, app_dir: Optional[Path] = None):
         self.settings = dict(settings or {})
-        self.app_dir = ensure_dir(get_data_dir() / "slskd")
+        self.app_dir = ensure_dir(Path(app_dir) if app_dir else get_data_dir() / "slskd")
         self.downloads_dir = ensure_dir(self.app_dir / "downloads")
         self.incomplete_dir = ensure_dir(self.app_dir / "incomplete")
         self.config_file = self.app_dir / "slskd.yml"
@@ -295,7 +296,7 @@ class SlskdDaemon:
         password = self.settings.get("soulseek_password") or ""
         if not username or not password:
             raise SoulseekCredentialsMissing(
-                "Soulseek username and password are required."
+                t("soulseek.settings.credentials_required")
             )
         return username, password
 
@@ -330,8 +331,9 @@ class SlskdDaemon:
                 self._pid = state.get("pid")
                 print("[slskd] Reusing a running sidecar instance")
                 return client
-            if not (same_user and same_share):
-                self._terminate_pid(state.get("pid"))
+            # Do not leave an old/unresponsive slskd running behind us, even
+            # when it was started for the same account.
+            self._terminate_pid(state.get("pid"))
             self._clear_state()
 
         binary = (self.settings.get("soulseek_slskd_path") or "").strip()
@@ -352,8 +354,12 @@ class SlskdDaemon:
         self.listen_port = _free_port()
         self.api_key = secrets.token_urlsafe(24)
         self._write_config()
-        self._spawn(binary_path, username, password)
-        self._wait_ready()
+        try:
+            self._spawn(binary_path, username, password)
+            self._wait_ready()
+        except Exception:
+            self.stop()
+            raise
 
         self.client = SlskdClient(f"http://127.0.0.1:{self.port}", self.api_key)
         self._save_state()
@@ -393,7 +399,13 @@ class SlskdDaemon:
     def _write_config(self) -> None:
         share_dir = ""
         if self.settings.get("soulseek_share_enabled"):
-            share_dir = (self.settings.get("soulseek_share_dir") or "").strip()
+            candidate = (self.settings.get("soulseek_share_dir") or "").strip()
+            if candidate:
+                path = Path(candidate).expanduser()
+                if path.is_dir():
+                    share_dir = str(path.resolve())
+                else:
+                    print(f"[slskd] Share directory does not exist, ignoring: {candidate}")
 
         shares = f"  directories:\n    - {_yaml_string(share_dir)}\n" if share_dir else "  directories: []\n"
         web_password = secrets.token_urlsafe(18)
@@ -402,6 +414,8 @@ class SlskdDaemon:
             "web:\n"
             "  ip_address: 127.0.0.1\n"
             f"  port: {self.port}\n"
+            "  https:\n"
+            "    disabled: true\n"
             "  authentication:\n"
             "    disabled: false\n"
             "    username: gui\n"
@@ -445,14 +459,17 @@ class SlskdDaemon:
             "--no-config-watch",
             "--no-logo",
         ]
-        self._process = subprocess.Popen(
-            command,
-            cwd=str(binary.parent),
-            env=env,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            creationflags=creationflags,
-        )
+        try:
+            self._process = subprocess.Popen(
+                command,
+                cwd=str(binary.parent),
+                env=env,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                creationflags=creationflags,
+            )
+        finally:
+            log.close()
 
     def _wait_ready(self, timeout: float = 45.0) -> None:
         client = SlskdClient(f"http://127.0.0.1:{self.port}", self.api_key)

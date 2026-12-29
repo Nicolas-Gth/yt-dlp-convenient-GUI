@@ -105,6 +105,37 @@ class MediaFinalizerTests(unittest.TestCase):
         self.assertEqual(str(tags["TDRC"]), "2004")
         self.assertEqual(read_track_number(tags), ("1", "10"))
 
+    def test_conversion_prefers_embedded_tags_over_parsed_metadata(self):
+        config = DownloadConfig(
+            output_directory=self.out,
+            file_format="mp3",
+            bitrate="best",
+            output_template="{artist} - {title}",
+            preserve_source_tags=True,
+        )
+        final = finalize_media(
+            self.src,
+            {
+                "title": "Wrong Artist - Wrong Title",
+                "artist": "Wrong Artist",
+                "track": "Wrong Title",
+                "album": "Wrong Album",
+                "tracknumber": 99,
+                "track_total": 99,
+                "duration": 1,
+            },
+            config,
+            preserve_source_tags=True,
+        )
+        self.assertIsNotNone(final)
+        from mutagen.id3 import ID3
+
+        tags = ID3(final)
+        self.assertEqual(str(tags["TPE1"]), "Test Artist")
+        self.assertEqual(str(tags["TIT2"]), "First")
+        self.assertEqual(str(tags["TALB"]), "Test Album")
+        self.assertEqual(read_track_number(tags), ("1", "10"))
+
     def test_flac_to_opus_reencodes_audio(self):
         config = DownloadConfig(
             output_directory=self.out,

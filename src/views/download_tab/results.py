@@ -295,7 +295,7 @@ class SoulseekResultsMixin:
         self._stop_soulseek_progress()
         QMessageBox.critical(self, t("soulseek.error.title"), message)
 
-    def show_soulseek_results(self, files: List[SoulseekFile], groups=None):
+    def show_soulseek_results(self, files: List[SoulseekFile]):
         if self.get_selected_source() == "soulseek":
             self.show_soulseek_results_panel(True)
         self.search_button.setEnabled(True)

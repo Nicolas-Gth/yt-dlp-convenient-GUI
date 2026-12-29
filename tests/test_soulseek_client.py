@@ -13,6 +13,7 @@ from soulseek.client import SlskdClient
 
 class _State:
     polls = 0
+    deleted = []
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -85,6 +86,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(404, {"detail": "not found"})
 
     def do_DELETE(self):
+        if self.path.startswith("/api/v0/searches/"):
+            _State.deleted.append(self.path.rsplit("/", 1)[-1])
         self.send_response(204)
         self.end_headers()
 
@@ -105,6 +108,8 @@ class SlskdClientTests(unittest.TestCase):
         self.assertTrue(client.is_ready())
         state = client.server()
         self.assertTrue(state["isLoggedIn"])
+        waited = client.wait_for_login(timeout=1)
+        self.assertTrue(waited["isLoggedIn"])
 
     def test_server_state_nested_shape(self):
         # slskd >= 0.26 nests flags under "server" and account under "user".
@@ -130,11 +135,13 @@ class SlskdClientTests(unittest.TestCase):
             _Handler.do_GET = original
 
     def test_search_filters_non_audio_and_polls(self):
+        _State.deleted.clear()
         client = SlskdClient(self.base, "secret")
         files = client.search_files("Artist", max_wait=5)
         self.assertEqual(len(files), 1)
         self.assertEqual(files[0].title, "One")
         self.assertEqual(files[0].album, "Album")
+        self.assertIn("s1", _State.deleted)
 
     def test_transfer_helpers(self):
         client = SlskdClient(self.base, "secret")

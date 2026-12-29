@@ -51,7 +51,6 @@ class SettingsManager:
             "soulseek_slskd_path": "",      # empty = auto-download / bundled
             "soulseek_external_url": "",    # non-empty = use an existing slskd
             "soulseek_external_api_key": "",
-            "soulseek_auto_start": True,
             "soulseek_table_column_widths": [],
             "downloaded_table_column_widths": [],
             "skipped_table_column_widths": [],
@@ -212,7 +211,6 @@ class SettingsManager:
         "soulseek_slskd_path",
         "soulseek_external_url",
         "soulseek_external_api_key",
-        "soulseek_auto_start",
     )
 
     def get_soulseek_config(self) -> Dict[str, Any]:
