@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (
     QLineEdit, QComboBox, QMessageBox, QCheckBox, QMenu, QStackedWidget, QStyle
 )
 from PySide6.QtGui import QIcon
-from PySide6.QtCore import Qt, QTimer, QFileSystemWatcher, QSize
+from PySide6.QtCore import Qt, QFileSystemWatcher, QSize
 from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
 from PySide6.QtMultimediaWidgets import QVideoWidget
 
@@ -15,6 +15,8 @@ from utils.theme_utils import is_dark_mode
 from utils.settings_utils import settings_manager
 
 from .widgets import _ArtworkLabel, _SeekSlider, _ArtworkWrapper, _ArtworkEditable
+from ..common.splitter_state import PersistedSplitter
+from ..common.table_widgets import AppTableWidget
 
 
 class FilesSetupMixin:
@@ -29,6 +31,11 @@ class FilesSetupMixin:
 
         splitter = QSplitter(Qt.Horizontal)
         splitter.setChildrenCollapsible(False)
+        self._files_splitter = splitter
+        self._files_splitter_restored = False
+        self._files_splitter_state = PersistedSplitter(
+            splitter, "files_splitter_sizes", owner=self
+        )
 
         # ── Left: file table ──
         left = QWidget()
@@ -169,7 +176,13 @@ class FilesSetupMixin:
         search_row.addWidget(self._files_refresh_btn)
         files_layout.addLayout(search_row)
 
-        self._files_table = QTableWidget(0, 10)
+        self._files_table = AppTableWidget(
+            0, 10,
+            settings_key="files_table_column_widths",
+            min_widths={7: 70, 8: 110},
+            minimum_width=60,
+            stretch_last=True,
+        )
         self._files_table.setHorizontalHeaderLabels([
             t("files.filename"),
             t("files.title"),
@@ -182,29 +195,9 @@ class FilesSetupMixin:
             t("files.size"),
             t("files.modified"),
         ])
-        self._files_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._files_table.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self._files_table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self._files_table.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
-        self._files_table.verticalHeader().setVisible(False)
-        self._files_table.setShowGrid(True)
-        self._files_table.setFrameShape(QFrame.NoFrame)
-        self._files_table.setStyleSheet(
-            "QTableWidget { border: none; background: palette(base); gridline-color: palette(mid); }"
-            "QTableWidget QTableCornerButton::section { background: palette(window); border: none; border-right: 1px solid palette(mid); border-bottom: 1px solid palette(mid); }"
-            "QHeaderView { background: transparent; font-weight: normal; }"
-            "QHeaderView::section {"
-            "  border: none; border-right: 1px solid palette(mid); border-bottom: 1px solid palette(mid);"
-            "  background: palette(window); font-weight: normal;"
-            "}"
-        )
         hdr = self._files_table.horizontalHeader()
-        hdr.setMinimumSectionSize(60)
-        for i in range(10):
-            hdr.setSectionResizeMode(i, QHeaderView.Interactive)
-        hdr.setStretchLastSection(True)
-        hdr.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        hdr.sectionResized.connect(self._on_section_resized)
         hdr.sortIndicatorChanged.connect(self._save_sort_column)
         self._files_table.itemSelectionChanged.connect(self._on_file_selected)
         self._files_table.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -324,9 +317,10 @@ class FilesSetupMixin:
         self._files_meta.setShowGrid(False)
         self._files_meta.setFrameShape(QFrame.NoFrame)
         self._files_meta.setStyleSheet(
-            "QTableWidget { border: none; background: transparent; }"
+            "QTableWidget { border: none; }"
             "QTableWidget::item { padding: 2px 4px; }"
         )
+        self._files_meta.viewport().setStyleSheet("background: transparent;")
         self._edited = False
         mhdr = self._files_meta.horizontalHeader()
         mhdr.setSectionResizeMode(0, QHeaderView.ResizeToContents)
@@ -365,7 +359,8 @@ class FilesSetupMixin:
         self._lyrics_edit.setAcceptRichText(False)
         self._lyrics_edit.setPlaceholderText(t("files.no_lyrics"))
         self._lyrics_edit.textChanged.connect(self._on_lyrics_changed)
-        self._lyrics_edit.setStyleSheet("QTextEdit { border: none; background: transparent; }")
+        self._lyrics_edit.setStyleSheet("QTextEdit { border: none; }")
+        self._lyrics_edit.viewport().setStyleSheet("background: transparent;")
         self._lyrics_edit.hide()
         lbl.addWidget(self._lyrics_edit)
         self._meta_splitter.addWidget(lyrics_bottom)
@@ -392,6 +387,14 @@ class FilesSetupMixin:
         self.path_entry.textChanged.connect(self._on_download_path_changed)
         self._update_files_group_title()
 
+    def _restore_files_splitter_position(self):
+        if getattr(self, '_files_splitter_restored', False):
+            return
+        self._files_splitter_restored = True
+        state = getattr(self, '_files_splitter_state', None)
+        if state is not None:
+            state.restore()
+
     def _update_search_icons(self):
         """Update search button icons (identify & lyrics & batch) based on current theme."""
         icon = "assets/ui/search-icon-light.svg" if is_dark_mode() else "assets/ui/search-icon-dark.svg"
@@ -405,36 +408,12 @@ class FilesSetupMixin:
 
     def _restore_column_widths(self):
         """Restore file table column widths from settings."""
-        self._columns_ready = True
-        widths = settings_manager.get_setting("files_table_column_widths")
-        if not widths or len(widths) != self._files_table.columnCount():
-            return
-        self._restoring_widths = True
-        hdr = self._files_table.horizontalHeader()
-        minimums = {7: 70, 8: 110}
-        for i, w in enumerate(widths):
-            w = max(w, minimums.get(i, 60))
-            hdr.resizeSection(i, w)
-        self._restoring_widths = False
-
-    def _on_section_resized(self, logical_index, old_size, new_size):
-        """Enforce minimum column widths then persist."""
-        if getattr(self, '_restoring_widths', False) or not getattr(self, '_columns_ready', False):
-            return
-        hdr = self._files_table.horizontalHeader()
-        minimums = {7: 70, 8: 110}
-        min_w = minimums.get(logical_index, 0)
-        if min_w and new_size < min_w:
-            self._restoring_widths = True
-            hdr.resizeSection(logical_index, min_w)
-            self._restoring_widths = False
-            return
-        widths = [hdr.sectionSize(i) for i in range(hdr.count())]
-        settings_manager.set_setting("files_table_column_widths", widths)
+        self._files_table.restore_column_widths()
 
     def _save_sort_column(self, logical_index, order):
         """Persist sort column and order to settings."""
-        if getattr(self, '_restoring_widths', False) or not getattr(self, '_columns_ready', False):
+        if (getattr(self, '_restoring_sort_column', False)
+                or not self._files_table.columns_ready):
             return
         settings_manager.set_setting("files_table_sort", [logical_index, order.value])
 
@@ -445,10 +424,9 @@ class FilesSetupMixin:
             return
         col, order = data
         if 0 <= col < self._files_table.columnCount():
-            self._restoring_widths = True
-            hdr = self._files_table.horizontalHeader()
-            hdr.setSortIndicator(col, Qt.SortOrder(order))
-            self._restoring_widths = False
+            self._restoring_sort_column = True
+            self._files_table.horizontalHeader().setSortIndicator(col, Qt.SortOrder(order))
+            self._restoring_sort_column = False
 
     _COLUMNS = [
         ("filename", "files.filename"),

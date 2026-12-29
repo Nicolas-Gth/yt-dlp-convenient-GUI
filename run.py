@@ -86,7 +86,12 @@ def _find_best_python() -> str | None:
 
 
 def _venv_python_version_ok() -> bool:
-    """Check if the venv Python is 3.10+."""
+    """Check that the venv Python runs and is 3.10+.
+
+    A venv can become unusable even though its interpreter file still exists,
+    for example after a distro upgrade removes the libpython shared library it
+    was linked against (``libpython3.14.so`` gone after moving to 3.15).
+    """
     vpy = _venv_python()
     if not os.path.isfile(vpy):
         return True  # no venv yet — will be created fresh
@@ -95,36 +100,33 @@ def _venv_python_version_ok() -> bool:
             [vpy, "-c", "import sys; print(sys.version_info >= (3,10))"],
             capture_output=True, text=True, timeout=5,
         )
-        return r.stdout.strip() == "True"
     except Exception:
-        return True
+        return False
+    return r.returncode == 0 and r.stdout.strip() == "True"
 
 
 def _ensure_venv():
-    """Create the virtual environment if it doesn't exist.
-    On macOS, recreate the venv with a 3.10+ Python if needed.
-    """
-    # If the venv exists but uses Python < 3.10, try to recreate with a newer one
-    if os.path.isfile(_venv_python()) and not _venv_python_version_ok():
-        best = _find_best_python()
-        if best:
-            shutil.rmtree(VENV_DIR, ignore_errors=True)
-            subprocess.run(
-                [best, "-m", "venv", VENV_DIR],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-            return
+    """Create the virtual environment if it doesn't exist or is broken.
 
-    if not os.path.isfile(_venv_python()):
-        # Try using a modern Python on macOS
-        best = _find_best_python()
-        if best:
-            subprocess.run(
-                [best, "-m", "venv", VENV_DIR],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-        else:
-            venv.create(VENV_DIR, with_pip=True)
+    On macOS, prefer a Homebrew Python 3.10+ when the current interpreter is
+    too old. On any platform, an existing venv whose interpreter no longer
+    runs (e.g. after a system Python upgrade) is recreated.
+    """
+    if os.path.isfile(_venv_python()):
+        if _venv_python_version_ok():
+            return
+        # Broken or outdated venv — remove it and rebuild it below.
+        shutil.rmtree(VENV_DIR, ignore_errors=True)
+
+    # Try using a modern Python on macOS
+    best = _find_best_python()
+    if best:
+        subprocess.run(
+            [best, "-m", "venv", VENV_DIR],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    else:
+        venv.create(VENV_DIR, with_pip=True)
 
 
 def _pyside6_available() -> bool:

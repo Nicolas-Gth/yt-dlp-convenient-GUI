@@ -5,9 +5,9 @@ import unicodedata
 from datetime import datetime
 
 from PySide6.QtWidgets import (
-    QTableWidgetItem, QHeaderView, QAbstractItemView, QFrame, QGroupBox, QMessageBox, QMenu
+    QTableWidgetItem, QAbstractItemView, QFrame, QGroupBox, QMessageBox, QMenu
 )
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 
 from utils.i18n_utils import t, plural_suffix
 from utils.settings_utils import settings_manager
@@ -41,6 +41,8 @@ class FilesListMixin:
     def _on_tab_changed(self, index):
         """Refresh file list only when necessary (first visit or external changes)."""
         if self.tabs.widget(index) is self._files_tab:
+            if not getattr(self, '_files_splitter_restored', False):
+                QTimer.singleShot(0, self._restore_files_splitter_position)
             current_dir = self.path_entry.text().strip()
             if current_dir != getattr(self, '_files_last_directory', None):
                 self._files_pending_refresh = True
@@ -162,9 +164,7 @@ class FilesListMixin:
                 if isinstance(m_item, _NumericItem):
                     m_item.setText(datetime.fromtimestamp(mtime).strftime("%d/%m/%Y %H:%M"))
                     m_item._sort_value = mtime
-            self._restoring_widths = True
-            self._files_table.horizontalHeader().resizeSections(QHeaderView.ResizeToContents)
-            self._restoring_widths = False
+            self._files_table.resize_columns_to_contents()
             self._files_table.setSortingEnabled(True)
             self._files_table.blockSignals(False)
             self._restore_column_widths()
@@ -226,9 +226,7 @@ class FilesListMixin:
                 mtime_item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
                 self._files_table.setItem(idx, 9, mtime_item)
 
-            self._restoring_widths = True
-            self._files_table.horizontalHeader().resizeSections(QHeaderView.ResizeToContents)
-            self._restoring_widths = False
+            self._files_table.resize_columns_to_contents()
             self._restore_sort_column()
             self._files_table.setSortingEnabled(True)
             self._files_table.setEnabled(True)

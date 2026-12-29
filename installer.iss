@@ -86,6 +86,7 @@ Source: ".gitattributes";             DestDir: "{app}"; Flags: ignoreversion
 Source: "src\*.py";                   DestDir: "{app}\src"; Flags: ignoreversion
 Source: "src\controllers\*.py";       DestDir: "{app}\src\controllers"; Flags: ignoreversion
 Source: "src\models\*.py";            DestDir: "{app}\src\models"; Flags: ignoreversion
+Source: "src\soulseek\*.py";          DestDir: "{app}\src\soulseek"; Flags: ignoreversion
 Source: "src\utils\*.py";             DestDir: "{app}\src\utils"; Flags: ignoreversion
 Source: "src\views\*.py";             DestDir: "{app}\src\views"; Flags: ignoreversion
 Source: "src\views\common\*.py";      DestDir: "{app}\src\views\common"; Flags: ignoreversion

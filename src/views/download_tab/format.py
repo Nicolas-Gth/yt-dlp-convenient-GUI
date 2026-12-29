@@ -8,6 +8,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtCore import Qt, QSize
 
 from config import DEFAULT_BITRATES, DEFAULT_QUALITIES, INFO_ICON_PATH
+from utils import settings_manager
 from utils.i18n_utils import t
 
 
@@ -44,14 +45,20 @@ class DownloadFormatMixin:
         self.mp4_radio.setCursor(Qt.PointingHandCursor)
         self.opus_radio = QRadioButton(t("format.opus"))
         self.opus_radio.setCursor(Qt.PointingHandCursor)
+        self.original_radio = QRadioButton(t("format.original"))
+        self.original_radio.setCursor(Qt.PointingHandCursor)
 
         self.format_group.addButton(self.mp3_radio, 1)
         self.format_group.addButton(self.mp4_radio, 2)
         self.format_group.addButton(self.opus_radio, 3)
+        self.format_group.addButton(self.original_radio, 4)
 
+        # "Original" comes first: it is the default for Soulseek.
+        format_row.addWidget(self.original_radio)
         format_row.addWidget(self.mp3_radio)
         format_row.addWidget(self.mp4_radio)
         format_row.addWidget(self.opus_radio)
+        self.original_radio.hide()
 
         # Quality label + combo box
         self.quality_label = QLabel(t("quality.label"))
@@ -100,8 +107,13 @@ class DownloadFormatMixin:
         format_wrapper.addWidget(self.format_box)
         self.settings_layout.addLayout(format_wrapper)
 
-        # Set initial format from preferences
-        fmt = self._format_var
+        # Initial format depends on the active source: Soulseek defaults to
+        # "Original", YouTube to the last standard format.
+        fmt = self._soulseek_format_var if self._source_var == "soulseek" else self._format_var
+        if self._source_var == "soulseek" and fmt not in (1, 3, 4):
+            fmt = 4
+        if self._source_var != "soulseek" and fmt not in (1, 2, 3):
+            fmt = 1
         if fmt == 1:
             self.mp3_radio.setChecked(True)
             self._populate_bitrate_menu()
@@ -111,6 +123,9 @@ class DownloadFormatMixin:
         elif fmt == 3:
             self.opus_radio.setChecked(True)
             self._populate_bitrate_menu()
+        elif fmt == 4:
+            self.original_radio.setChecked(True)
+            self._populate_bitrate_menu()
 
         # Initial validation of template field
         self._validate_template_visual(self.template_entry.text())
@@ -119,7 +134,54 @@ class DownloadFormatMixin:
         self.mp3_radio.toggled.connect(lambda checked: self._on_mp3_selected() if checked else None)
         self.mp4_radio.toggled.connect(lambda checked: self._on_mp4_selected() if checked else None)
         self.opus_radio.toggled.connect(lambda checked: self._on_opus_selected() if checked else None)
+        self.original_radio.toggled.connect(lambda checked: self._on_original_selected() if checked else None)
         self.quality_menu.currentIndexChanged.connect(self._on_quality_or_bitrate_changed)
+
+    def _check_format_silently(self, format_var: int):
+        """Select a format radio without triggering preference handlers."""
+        radio = {
+            1: self.mp3_radio,
+            2: self.mp4_radio,
+            3: self.opus_radio,
+            4: self.original_radio,
+        }.get(format_var)
+        if radio is None:
+            return
+        radios = (self.original_radio, self.mp3_radio, self.mp4_radio, self.opus_radio)
+        for item in radios:
+            item.blockSignals(True)
+        radio.setChecked(True)
+        for item in radios:
+            item.blockSignals(False)
+
+        if format_var == 2:
+            self.switch_to_quality_menu()
+        else:
+            self.switch_to_bitrate_menu()
+
+    def _remember_format(self, source: str):
+        """Persist the current format for *source*."""
+        fmt = self.format_group.checkedId()
+        if fmt < 0:
+            return
+        if source == "soulseek":
+            self._soulseek_format_var = 4 if fmt == 2 else fmt
+            settings_manager.set_setting("last_soulseek_format_var", self._soulseek_format_var)
+        else:
+            self._format_var = 1 if fmt == 4 else fmt
+            settings_manager.set_setting("last_format_var", self._format_var)
+
+    def _restore_format_for(self, source: str):
+        """Restore the remembered format for *source* (Original by default)."""
+        if source == "soulseek":
+            fmt = settings_manager.get_setting("last_soulseek_format_var", 4)
+            if fmt not in (1, 3, 4):
+                fmt = 4
+        else:
+            fmt = settings_manager.get_setting("last_format_var", 1)
+            if fmt not in (1, 2, 3):
+                fmt = 1
+        self._check_format_silently(fmt)
 
     def _validate_template_visual(self, text: str):
         """Apply visual feedback on the template entry: border colour for invalid variables."""

@@ -83,6 +83,11 @@ class WindowMixin:
         self._experimental_action.setDefaultWidget(self._experimental_check)
         self._settings_menu.addAction(self._experimental_action)
 
+        # Soulseek configuration
+        self._soulseek_settings_action = QAction(t("menu.settings.soulseek"), self)
+        self._soulseek_settings_action.triggered.connect(self._show_soulseek_settings)
+        self._settings_menu.addAction(self._soulseek_settings_action)
+
         # --- Help menu ---
         self._help_menu = menu_bar.addMenu(t("menu.help"))
         self._cookies_help_action = QAction(t("menu.help.youtube_cookies"), self)
@@ -136,6 +141,7 @@ class WindowMixin:
         self._settings_menu.setTitle(t("menu.settings"))
         self._prevent_sleep_check.setText(t("menu.settings.prevent_sleep"))
         self._experimental_check.setText(t("menu.settings.experimental_version"))
+        self._soulseek_settings_action.setText(t("menu.settings.soulseek"))
         self._help_menu.setTitle(t("menu.help"))
         self._cookies_help_action.setText(t("menu.help.youtube_cookies"))
         self._infos_menu.setTitle(t("menu.infos"))
@@ -160,9 +166,23 @@ class WindowMixin:
         if hasattr(self, 'path_entry') and not self.path_entry.text():
             self.path_entry.setPlaceholderText(t("path.placeholder"))
 
+        # Source selector & Soulseek search
+        if hasattr(self, 'source_box'):
+            self.source_box.setTitle(t("source.label"))
+        if hasattr(self, 'source_youtube_radio'):
+            self.source_youtube_radio.setText(t("source.youtube"))
+            self.source_soulseek_radio.setText(t("source.soulseek"))
+        if hasattr(self, 'search_entry'):
+            self.search_entry.setPlaceholderText(t("search.placeholder"))
+            self.search_button.setText(t("search.button"))
+        if hasattr(self, 'retranslate_soulseek_results'):
+            self.retranslate_soulseek_results()
+
         # GroupBox titles
         if hasattr(self, 'settings_box'):
             self.settings_box.setTitle(t("settings.group_title"))
+        if hasattr(self, 'path_box'):
+            self.path_box.setTitle(t("path.group_title"))
         if hasattr(self, 'progress_group'):
             self.progress_group.setTitle(t("progress.group_title"))
         if hasattr(self, 'format_box'):
@@ -170,6 +190,7 @@ class WindowMixin:
             self.mp3_radio.setText(t("format.mp3"))
             self.mp4_radio.setText(t("format.mp4"))
             self.opus_radio.setText(t("format.opus"))
+            self.original_radio.setText(t("format.original"))
             self.quality_label.setText(t("quality.label"))
             # Re-populate quality/bitrate dropdown with translated labels
             if self.mp4_radio.isChecked():
@@ -250,6 +271,13 @@ class WindowMixin:
         ok_button.setIcon(QIcon())
         msg.exec()
 
+    def _show_soulseek_settings(self):
+        """Open the Soulseek credentials / daemon settings dialog."""
+        from .soulseek_settings import SoulseekSettingsDialog
+
+        dialog = SoulseekSettingsDialog(self)
+        dialog.exec()
+
     def setup_fonts(self):
         """Configure fonts."""
         self.default_font = self.font()
@@ -279,10 +307,10 @@ class WindowMixin:
             return w
 
         cw = self.centralWidget()
-        if hasattr(self, '_top_layout'):
+        if hasattr(self, '_top_splitter'):
             w = 0
-            for i in range(self._top_layout.count()):
-                child = self._top_layout.itemAt(i).widget()
+            for i in range(self._top_splitter.count()):
+                child = self._top_splitter.widget(i)
                 if child and not child.isHidden():
                     child.updateGeometry()
                     w += max(child.sizeHint().width(),
@@ -322,7 +350,9 @@ class WindowMixin:
                     self.setGeometry(left, top, right - left, bottom - top)
                     return
 
-        self.progress_container.show()
+        self.right_stack.setCurrentWidget(self.progress_container)
+        self.right_stack.show()
+        self._ensure_right_panel_size()
         self.adjust_window_size(margin=2.0)
 
         min_w = self.minimumSizeHint().width()
@@ -337,4 +367,5 @@ class WindowMixin:
         if right - left > 0 and bottom - top > 0:
             self.setGeometry(left, top, right - left, bottom - top)
 
-        self.progress_container.hide()
+        self.right_stack.hide()
+        self._apply_source_mode()

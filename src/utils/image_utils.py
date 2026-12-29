@@ -3,7 +3,7 @@ Image processing utilities for thumbnails and icons.
 """
 import urllib.request
 from io import BytesIO
-from PIL import Image
+from PIL import Image, ImageDraw
 from typing import Optional, Tuple
 
 
@@ -65,35 +65,55 @@ def _has_dark_bars(im: Image.Image) -> bool:
             (height - bbottom) > height * 0.05)
 
 
+def load_thumbnail_data(data: bytes, size: Tuple[int, int] = (100, 60),
+                        is_music: bool = False) -> Optional[Image.Image]:
+    """Load and process a thumbnail image from raw bytes."""
+    try:
+        im = Image.open(BytesIO(data))
+        if is_music:
+            im = _crop_to_square_removing_bars(im)
+        im.thumbnail(size)
+        return im
+    except Exception as e:
+        print(f"Could not load thumbnail data: {e}")
+        return create_default_thumbnail(size)
+
+
 def load_thumbnail(thumbnail_url: str, size: Tuple[int, int] = (100, 60), is_music: bool = False) -> Optional[Image.Image]:
     """
     Load and process a thumbnail image from a URL.
-    
+
     Returns:
         PIL Image object or None if loading fails
     """
     if not thumbnail_url:
         return create_default_thumbnail(size)
-    
+
     try:
         u = urllib.request.urlopen(thumbnail_url)
         raw_data = u.read()
         u.close()
-        im = Image.open(BytesIO(raw_data))
-        
-        if is_music:
-            im = _crop_to_square_removing_bars(im)
-        
-        im.thumbnail(size)
-        return im
-        
+        return load_thumbnail_data(raw_data, size, is_music)
     except Exception as e:
         print(f"Could not load thumbnail: {e}")
         return create_default_thumbnail(size)
 
+
 def create_default_thumbnail(size: Tuple[int, int] = (100, 60)) -> Image.Image:
-    """Create a default gray thumbnail image."""
-    return Image.new('RGB', size, color='gray')
+    """Create a neutral music-note placeholder."""
+    im = Image.new('RGB', size, color=(70, 70, 70))
+    draw = ImageDraw.Draw(im)
+    w, h = size
+    note = (175, 175, 175)
+
+    # Two beamed eighth notes.
+    draw.ellipse((w * 0.25, h * 0.60, w * 0.44, h * 0.76), fill=note)
+    draw.ellipse((w * 0.54, h * 0.52, w * 0.73, h * 0.68), fill=note)
+    draw.rectangle((w * 0.41, h * 0.24, w * 0.45, h * 0.68), fill=note)
+    draw.rectangle((w * 0.70, h * 0.16, w * 0.74, h * 0.60), fill=note)
+    draw.rectangle((w * 0.41, h * 0.16, w * 0.74, h * 0.24), fill=note)
+    return im
+
 
 def load_icon(icon_path: str, root_window=None) -> bool:
     """

@@ -12,6 +12,7 @@ class VideoInfo:
     uploader: str = "Unknown"
     duration: int = 0
     thumbnail: str = ""
+    cover_data: Optional[bytes] = None
     categories: List[str] = None
     album: str = ""
     raw_uploader: str = ""  # Original uploader name before cleaning
@@ -60,7 +61,7 @@ class DownloadConfig:
     """Configuration for download operations."""
     url: str = ""
     output_directory: str = ""
-    file_format: str = "mp3"  # mp3 or mp4
+    file_format: str = "mp3"  # mp3, mp4, opus, original
     bitrate: str = "192"  # for mp3
     quality: str = "720"  # for mp4
     is_playlist: bool = False
@@ -71,6 +72,12 @@ class DownloadConfig:
     normalize_target: float = -14.0  # Target loudness in LUFS
     enrich_metadata: bool = False  # Fetch HD album cover + lyrics from MusicBrainz/LRCLIB
     output_template: str = ""  # User-defined filename template (e.g. "{artist} - {title}.{format}")
+    # Download source: "youtube" (yt-dlp) or "soulseek" (slskd sidecar)
+    source: str = "youtube"
+    # Soulseek selection: [{username, filename, size, ...}, …]
+    soulseek_selection: Optional[List[Dict[str, Any]]] = None
+    # When True, tags already embedded in the source file are never overwritten
+    preserve_source_tags: bool = False
 
     @property
     def ydl_output_template(self) -> str:

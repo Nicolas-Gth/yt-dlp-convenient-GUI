@@ -25,7 +25,7 @@ class ProgressFetchingMixin:
         """)
         self.stop_button.show()
 
-        self.progress_container.show()
+        self.show_right_progress()
         self._clear_layout(self.progress_inner_layout)
         self.group_layout.setStretchFactor(self.progress_inner, 1)
 

@@ -26,6 +26,7 @@ _LAZY_IMPORTS = {
     'enrich_metadata':                  ('.metadata_enricher_utils', 'enrich_metadata'),
     'apply_enriched_metadata_mp3':      ('.metadata_enricher_utils', 'apply_enriched_metadata_mp3'),
     'apply_enriched_metadata_opus':     ('.metadata_enricher_utils', 'apply_enriched_metadata_opus'),
+    'apply_enriched_metadata_flac':     ('.metadata_enricher_utils', 'apply_enriched_metadata_flac'),
     '_parse_artist_title_from_video':   ('.metadata_enricher_utils', '_parse_artist_title_from_video'),
 }
 

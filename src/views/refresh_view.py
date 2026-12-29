@@ -11,7 +11,7 @@ class RefreshMixin:
 
     def refresh_table_theme(self):
         """Force table widgets to pick up the new palette colours."""
-        for attr in ('info_table', '_normalize_table', '_skipped_table', '_files_table', '_files_meta', '_play_btn', '_lyrics_edit', '_elapsed_label', '_total_label', '_edit_reset_btn', '_edit_save_btn', '_edit_btn_bar', '_prevent_sleep_check', '_experimental_check', '_lyrics_search_btn'):
+        for attr in ('info_table', '_normalize_table', '_skipped_table', '_files_table', '_files_meta', '_play_btn', '_lyrics_edit', '_elapsed_label', '_total_label', '_edit_reset_btn', '_edit_save_btn', '_edit_btn_bar', '_prevent_sleep_check', '_experimental_check', '_lyrics_search_btn', 'soulseek_results_table'):
             widget = getattr(self, attr, None)
             if widget is not None:
                 sheet = widget.styleSheet()
@@ -27,6 +27,8 @@ class RefreshMixin:
         # Refresh search button icons for current theme
         if hasattr(self, '_update_search_icons'):
             self._update_search_icons()
+        if hasattr(self, 'refresh_soulseek_highlights'):
+            self.refresh_soulseek_highlights()
 
     def refresh_table_translation(self):
         """Update table headers and cell content after a language change."""

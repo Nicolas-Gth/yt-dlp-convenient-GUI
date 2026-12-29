@@ -73,6 +73,7 @@ ICON_PATH = os.path.join(SCRIPT_DIR, '..', 'assets',
                          'yt-dlp_convenient_gui_icon.png' if sys.platform != 'win32' else 'icon.ico')
 DOWNLOAD_ICON_PATH = os.path.join(SCRIPT_DIR, '..', 'assets', 'ui', 'download-icon.svg')
 REFRESH_ICON_PATH = os.path.join(SCRIPT_DIR, '..', 'assets', 'ui', 'refresh-icon-light.svg')
+PLACEHOLDER_ICON_PATH = os.path.join(SCRIPT_DIR, '..', 'assets', 'ui', 'image-placeholder-icon.svg')
 STOP_ICON_PATH = os.path.join(SCRIPT_DIR, '..', 'assets', 'ui', 'stop-icon.svg')
 INFO_ICON_PATH = os.path.join(SCRIPT_DIR, '..', 'assets', 'ui', 'info-icon.svg')
 COOKIES_PATH = os.path.join(SCRIPT_DIR, '..', 'cookies.txt')
