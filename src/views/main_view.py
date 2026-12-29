@@ -119,6 +119,9 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
             self.tabs.setCurrentWidget(self._download_tab)
         else:
             self.tabs.setCurrentWidget(self._files_tab)
+        # The restored tab may already have been current, in which case
+        # currentChanged never fired: trigger its load explicitly.
+        self._on_tab_changed(self.tabs.currentIndex())
         self.tabs.currentChanged.connect(self._on_main_tab_changed)
 
         # Callbacks (set by controller)

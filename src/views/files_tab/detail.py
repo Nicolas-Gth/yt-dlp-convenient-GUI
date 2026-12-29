@@ -26,9 +26,26 @@ class FilesDetailMixin:
                 self._files_meta.removeCellWidget(r, 1)
         self._files_meta.setRowCount(0)
 
+    def _set_lyrics_panel_visible(self, visible: bool):
+        """Show or hide the lyrics pane and its splitter handle."""
+        if not hasattr(self, '_lyrics_panel'):
+            return
+        if visible:
+            self._lyrics_panel.show()
+            self._meta_splitter.setHandleWidth(self._meta_splitter_handle_width)
+            if self._meta_splitter_sizes:
+                self._meta_splitter.setSizes(self._meta_splitter_sizes)
+        else:
+            sizes = self._meta_splitter.sizes()
+            if self._lyrics_panel.isVisible() and len(sizes) == 2 and sizes[1] > 0:
+                self._meta_splitter_sizes = sizes
+            self._lyrics_panel.hide()
+            self._meta_splitter.setHandleWidth(0)
+
     def _show_empty_detail(self):
         if self._current_detail_filepath:
             return  # file has been selected since the timer was set
+        self._set_lyrics_panel_visible(False)
         self._files_meta.setRowCount(1)
         self._files_meta.setRowHeight(0, max(self._files_meta.viewport().height(), 60))
         item = QTableWidgetItem(t("files.no_selection"))
@@ -81,6 +98,7 @@ class FilesDetailMixin:
             self._files_artwork.setArtwork(None)
             self._edit_btn_bar.hide()
             self._lyrics_search_btn.hide()
+            self._set_lyrics_panel_visible(False)
             return
 
         # Artwork
@@ -159,6 +177,7 @@ class FilesDetailMixin:
             row += 1
 
         # Lyrics — separate widget below the table
+        self._set_lyrics_panel_visible(True)
         lyrics_text = _extract_lyrics_text(audio)
         self._lyrics_edit.blockSignals(True)
         self._lyrics_edit.setPlainText(lyrics_text or '')

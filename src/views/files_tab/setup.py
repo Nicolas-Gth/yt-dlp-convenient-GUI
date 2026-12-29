@@ -322,6 +322,8 @@ class FilesSetupMixin:
         # Splitter between meta table and lyrics
         self._meta_splitter = QSplitter(Qt.Vertical)
         self._meta_splitter.setChildrenCollapsible(False)
+        self._meta_splitter_handle_width = self._meta_splitter.handleWidth()
+        self._meta_splitter_sizes = None
         self._meta_splitter.addWidget(self._files_meta)
 
         # Lyrics label + search button + edit
@@ -353,8 +355,12 @@ class FilesSetupMixin:
         self._lyrics_edit.viewport().setStyleSheet("background: transparent;")
         self._lyrics_edit.hide()
         lbl.addWidget(self._lyrics_edit)
+        self._lyrics_panel = lyrics_bottom
         self._meta_splitter.addWidget(lyrics_bottom)
         self._meta_splitter.setSizes([300, 80])
+        # Start with no lyrics panel until a file is selected
+        self._lyrics_panel.hide()
+        self._meta_splitter.setHandleWidth(0)
 
         detail_layout.addWidget(self._meta_splitter, 1)
 
