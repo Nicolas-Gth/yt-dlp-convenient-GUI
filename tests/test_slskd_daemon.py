@@ -37,6 +37,8 @@ class SlskdDaemonConfigTests(unittest.TestCase):
         self.assertIn("51234", content)
         self.assertIn("/music", content)
         self.assertIn("api_keys", content)
+        # GET /api/v0/server requires the administrator role in slskd >= 0.26.
+        self.assertIn("role: administrator", content)
 
     def test_state_roundtrip(self):
         daemon = daemon_module.SlskdDaemon({"soulseek_username": "user"})

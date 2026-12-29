@@ -106,6 +106,29 @@ class SlskdClientTests(unittest.TestCase):
         state = client.server()
         self.assertTrue(state["isLoggedIn"])
 
+    def test_server_state_nested_shape(self):
+        # slskd >= 0.26 nests flags under "server" and account under "user".
+        original = _Handler.do_GET
+
+        def nested_get(handler):
+            if handler.path.startswith("/api/v0/server"):
+                handler._json(200, {
+                    "server": {"isConnected": True, "isLoggedIn": True},
+                    "user": {"username": "HubertusCervus"},
+                })
+            else:
+                original(handler)
+
+        _Handler.do_GET = nested_get
+        try:
+            client = SlskdClient(self.base, "secret")
+            state = client.server()
+            self.assertTrue(state["isConnected"])
+            self.assertTrue(state["isLoggedIn"])
+            self.assertEqual(state["username"], "HubertusCervus")
+        finally:
+            _Handler.do_GET = original
+
     def test_search_filters_non_audio_and_polls(self):
         client = SlskdClient(self.base, "secret")
         files = client.search_files("Artist", max_wait=5)

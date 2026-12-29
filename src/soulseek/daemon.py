@@ -409,6 +409,7 @@ class SlskdDaemon:
             "    api_keys:\n"
             "      gui:\n"
             f"        key: {_yaml_string(self.api_key)}\n"
+            "        role: administrator\n"
             '        cidr: "127.0.0.1/32"\n'
             "directories:\n"
             f"  downloads: {_yaml_string(str(self.downloads_dir))}\n"

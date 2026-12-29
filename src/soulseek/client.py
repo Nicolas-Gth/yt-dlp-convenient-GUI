@@ -98,8 +98,23 @@ class SlskdClient:
         return self._request("GET", "/api/v0/application", timeout=timeout) or {}
 
     def server(self, timeout: float = 5.0) -> dict:
-        """Return slskd's Soulseek server state (connection/login flags)."""
-        return self._request("GET", "/api/v0/server", timeout=timeout) or {}
+        """Return slskd's Soulseek server state (connection/login flags).
+
+        Recent slskd versions nest the flags under ``server`` and the account
+        name under ``user``.  Flatten both into the top level so callers can
+        keep using ``isConnected``, ``isLoggedIn`` and ``username`` directly.
+        """
+        state = self._request("GET", "/api/v0/server", timeout=timeout) or {}
+        if not isinstance(state, dict):
+            return {}
+        flattened = dict(state)
+        nested = state.get("server") or state.get("Server")
+        if isinstance(nested, dict):
+            flattened.update(nested)
+        user = state.get("user") or state.get("User")
+        if isinstance(user, dict) and not flattened.get("username"):
+            flattened["username"] = user.get("username") or user.get("Username") or ""
+        return flattened
 
     def is_ready(self, timeout: float = 2.0) -> bool:
         try:
