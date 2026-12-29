@@ -83,6 +83,136 @@ class _FlowLayout(QLayout):
         return y + line_height - rect.y()
 
 
+class _ResponsiveRowLayout(QLayout):
+    """Row layout with a flexible leading widget; trailing widgets wrap
+    onto following lines when horizontal space is insufficient."""
+
+    MIN_FLEX_WIDTH = 90
+
+    def __init__(self, parent=None, spacing=-1):
+        super().__init__(parent)
+        if spacing >= 0:
+            self.setSpacing(spacing)
+        self._items = []
+
+    def __del__(self):
+        item = self.takeAt(0)
+        while item:
+            item = self.takeAt(0)
+
+    def addItem(self, item):
+        self._items.append(item)
+
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, index):
+        if 0 <= index < len(self._items):
+            return self._items[index]
+        return None
+
+    def takeAt(self, index):
+        if 0 <= index < len(self._items):
+            return self._items.pop(index)
+        return None
+
+    def expandingDirections(self):
+        return Qt.Orientations()
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, width):
+        return self._do_layout(QRect(0, 0, width, 0), True)
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        self._do_layout(rect, False)
+
+    def sizeHint(self):
+        if not self._items:
+            return QSize()
+        margin = self.contentsMargins()
+        spacing = self.spacing()
+        widths = sum(item.sizeHint().width() for item in self._items)
+        widths += spacing * max(0, len(self._items) - 1)
+        height = max(item.sizeHint().height() for item in self._items)
+        return QSize(
+            widths + margin.left() + margin.right(),
+            height + margin.top() + margin.bottom(),
+        )
+
+    def minimumSize(self):
+        if not self._items:
+            return QSize()
+        margin = self.contentsMargins()
+        width = max(item.minimumSize().width() for item in self._items)
+        height = max(item.minimumSize().height() for item in self._items)
+        return QSize(
+            width + margin.left() + margin.right(),
+            height + margin.top() + margin.bottom(),
+        )
+
+    def _do_layout(self, rect, test_only):
+        if not self._items:
+            return 0
+        margin = self.contentsMargins()
+        spacing = self.spacing()
+        left = rect.x() + margin.left()
+        top = rect.y() + margin.top()
+        avail_w = max(0, rect.width() - margin.left() - margin.right())
+
+        flex = self._items[0]
+        buttons = self._items[1:]
+        flex_hint = flex.sizeHint()
+        btn_hints = [item.sizeHint() for item in buttons]
+
+        if not buttons:
+            if not test_only:
+                flex.setGeometry(QRect(left, top, avail_w, flex_hint.height()))
+            return flex_hint.height() + margin.top() + margin.bottom()
+
+        btn_total = sum(hint.width() for hint in btn_hints)
+        same_line_need = (
+            max(flex.minimumSize().width(), self.MIN_FLEX_WIDTH)
+            + spacing * len(buttons) + btn_total
+        )
+
+        if same_line_need <= avail_w:
+            flex_w = max(0, avail_w - btn_total - spacing * len(buttons))
+            row_h = max([flex_hint.height()] + [hint.height() for hint in btn_hints])
+            if not test_only:
+                flex.setGeometry(QRect(
+                    left, top + (row_h - flex_hint.height()) // 2,
+                    flex_w, flex_hint.height(),
+                ))
+                x = left + flex_w + spacing
+                for item, hint in zip(buttons, btn_hints):
+                    item.setGeometry(QRect(
+                        x, top + (row_h - hint.height()) // 2,
+                        hint.width(), hint.height(),
+                    ))
+                    x += hint.width() + spacing
+            return row_h + margin.top() + margin.bottom()
+
+        # Not enough room: flexible widget takes a full line, buttons flow below.
+        if not test_only:
+            flex.setGeometry(QRect(left, top, avail_w, flex_hint.height()))
+        y = top + flex_hint.height() + spacing
+        x = left
+        line_h = 0
+        for item, hint in zip(buttons, btn_hints):
+            if x > left and x + hint.width() > left + avail_w:
+                x = left
+                y += line_h + spacing
+                line_h = 0
+            if not test_only:
+                item.setGeometry(QRect(x, y, hint.width(), hint.height()))
+            x += hint.width() + spacing
+            line_h = max(line_h, hint.height())
+        return y + line_h + margin.bottom() - rect.y()
+
+
 class _ArtworkLabel(QLabel):
     """QLabel that scales its pixmap to fit the label width."""
 

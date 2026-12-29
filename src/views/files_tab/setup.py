@@ -14,7 +14,10 @@ from utils.i18n_utils import t
 from utils.settings_utils import settings_manager
 from utils.theme_utils import themed_icon
 
-from .widgets import _ArtworkLabel, _SeekSlider, _ArtworkWrapper, _ArtworkEditable
+from .widgets import (
+    _ArtworkLabel, _SeekSlider, _ArtworkWrapper, _ArtworkEditable,
+    _FlowLayout, _ResponsiveRowLayout,
+)
 from ..common.splitter_state import PersistedSplitter
 from ..common.table_widgets import AppTableWidget
 
@@ -96,9 +99,10 @@ class FilesSetupMixin:
         operations_layout.setContentsMargins(5, 10, 5, 8)
         operations_layout.setSpacing(8)
 
-        # Batch identification button row
-        batch_row = QHBoxLayout()
-        batch_row.setSpacing(6)
+        # Batch identification button row (wraps when narrow)
+        batch_row_widget = QWidget()
+        batch_row = _FlowLayout(batch_row_widget, spacing=6)
+        batch_row.setContentsMargins(0, 0, 0, 0)
         self._files_batch_btn = QPushButton(t("batch.button"))
         self._files_batch_btn.setCursor(Qt.PointingHandCursor)
         self._files_batch_btn.setIcon(themed_icon("search"))
@@ -127,8 +131,7 @@ class FilesSetupMixin:
         self._files_restructure_folder_btn.clicked.connect(self._on_restructure_folder)
         batch_row.addWidget(self._files_restructure_folder_btn)
 
-        batch_row.addStretch()
-        operations_layout.addLayout(batch_row)
+        operations_layout.addWidget(batch_row_widget)
         left_layout.addWidget(operations_group)
 
         files_group = QGroupBox("")
@@ -136,15 +139,15 @@ class FilesSetupMixin:
         files_layout = QVBoxLayout(files_group)
         files_layout.setContentsMargins(5, 10, 5, 8)
 
-        # Search bar + column selector above the file table
-        search_row = QHBoxLayout()
+        # Search bar + column selector above the file table (wraps when narrow)
+        search_row_widget = QWidget()
+        search_row = _ResponsiveRowLayout(search_row_widget, spacing=6)
         search_row.setContentsMargins(0, 0, 0, 0)
-        search_row.setSpacing(6)
         self._files_search = QLineEdit()
         self._files_search.setPlaceholderText(t("files.search_placeholder"))
         self._files_search.setClearButtonEnabled(True)
         self._files_search.textChanged.connect(self._on_files_search_changed)
-        search_row.addWidget(self._files_search, 1)
+        search_row.addWidget(self._files_search)
         self._files_columns_btn = QPushButton(t("files.columns_label"))
         self._files_columns_btn.setCursor(Qt.PointingHandCursor)
         menu = QMenu(self._files_columns_btn)
@@ -162,7 +165,7 @@ class FilesSetupMixin:
         self._files_refresh_btn.setIcon(themed_icon("refresh"))
         self._files_refresh_btn.clicked.connect(self.refresh_files_list)
         search_row.addWidget(self._files_refresh_btn)
-        files_layout.addLayout(search_row)
+        files_layout.addWidget(search_row_widget)
 
         self._files_table = AppTableWidget(
             0, 10,
@@ -291,6 +294,7 @@ class FilesSetupMixin:
 
         artwork_wrapper = _ArtworkWrapper()
         self._artwork_wrapper = artwork_wrapper
+        artwork_wrapper.hide()
         aw = QVBoxLayout(artwork_wrapper)
         aw.setContentsMargins(5, 5, 5, 8)
         aw.setSpacing(6)
@@ -328,7 +332,12 @@ class FilesSetupMixin:
         self._meta_splitter.setChildrenCollapsible(False)
         self._meta_splitter_handle_width = self._meta_splitter.handleWidth()
         self._meta_splitter_sizes = None
-        self._meta_splitter.addWidget(self._files_meta)
+        self._meta_stack = QStackedWidget()
+        self._files_empty_label = QLabel(t("files.no_selection"))
+        self._files_empty_label.setAlignment(Qt.AlignCenter)
+        self._meta_stack.addWidget(self._files_empty_label)
+        self._meta_stack.addWidget(self._files_meta)
+        self._meta_splitter.addWidget(self._meta_stack)
 
         # Lyrics label + search button + edit
         lyrics_bottom = QWidget()
@@ -388,6 +397,7 @@ class FilesSetupMixin:
         self.path_entry.textChanged.connect(self._sync_files_path_entry)
         self._files_path_entry.textChanged.connect(self._sync_download_path_entry)
         self._update_files_group_title()
+        self._show_empty_detail()
 
     def _sync_files_path_entry(self, text):
         """Keep the library folder selector in sync with the download tab."""

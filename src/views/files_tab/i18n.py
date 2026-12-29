@@ -38,6 +38,8 @@ class FilesI18nMixin:
                         item.setText(t("table.none"))
         if hasattr(self, '_files_loading_label') and self._files_loading_label is not None:
             self._files_loading_label.setText(t("files.loading"))
+        if hasattr(self, '_files_empty_label') and self._files_empty_label is not None:
+            self._files_empty_label.setText(t("files.no_selection"))
         if hasattr(self, '_files_group') and self._files_group is not None:
             self._update_files_group_title()
         if hasattr(self, '_files_operations_group') and self._files_operations_group is not None:

@@ -46,13 +46,7 @@ class FilesDetailMixin:
         if self._current_detail_filepath:
             return  # file has been selected since the timer was set
         self._set_lyrics_panel_visible(False)
-        self._files_meta.setRowCount(1)
-        self._files_meta.setRowHeight(0, max(self._files_meta.viewport().height(), 60))
-        item = QTableWidgetItem(t("files.no_selection"))
-        item.setFlags(Qt.ItemIsEnabled)
-        item.setTextAlignment(Qt.AlignCenter)
-        self._files_meta.setItem(0, 0, item)
-        self._files_meta.setSpan(0, 0, 1, 2)
+        self._meta_stack.setCurrentWidget(self._files_empty_label)
 
     _VIDEO_EXTENSIONS = {'.mp4', '.webm', '.mkv', '.avi', '.mov', '.flv', '.wmv'}
 
@@ -107,6 +101,7 @@ class FilesDetailMixin:
 
         # Metadata table — clear old cell widgets first
         self._clear_meta_panel()
+        self._meta_stack.setCurrentWidget(self._files_meta)
         self._modified_rows.clear()
         self._edited = False
         self._edit_btn_bar.show()
