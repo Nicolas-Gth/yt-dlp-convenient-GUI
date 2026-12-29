@@ -114,7 +114,12 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
         # Add tabs — the library is the primary view, downloads are secondary
         self.setup_files_tab()
         self.tabs.addTab(self._download_tab, t("tabs.download"))
-        self.tabs.setCurrentWidget(self._files_tab)
+        saved_tab = settings_manager.get_setting("last_tab", "library")
+        if saved_tab == "download":
+            self.tabs.setCurrentWidget(self._download_tab)
+        else:
+            self.tabs.setCurrentWidget(self._files_tab)
+        self.tabs.currentChanged.connect(self._on_main_tab_changed)
 
         # Callbacks (set by controller)
         self.on_browse_callback = None
@@ -127,6 +132,14 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
         self.on_search_callback = None
 
         self._restore_window_geometry()
+
+    def _on_main_tab_changed(self, index: int):
+        """Persist the selected tab so it is restored on next launch."""
+        widget = self.tabs.widget(index)
+        if widget is self._files_tab:
+            settings_manager.set_setting("last_tab", "library")
+        elif widget is self._download_tab:
+            settings_manager.set_setting("last_tab", "download")
 
     def showEvent(self, event):
         """Restore splitter positions once the window has its final geometry."""

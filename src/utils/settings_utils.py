@@ -45,6 +45,7 @@ class SettingsManager:
             "use_experimental_branch": False,
             "last_output_template": "",
             "last_source": "youtube",
+            "last_tab": "library",
             # Soulseek (slskd sidecar)
             "soulseek_username": "",
             "soulseek_password": "",
