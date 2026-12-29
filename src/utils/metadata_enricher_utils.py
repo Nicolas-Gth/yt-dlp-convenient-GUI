@@ -23,7 +23,7 @@ from typing import Optional, Dict, Tuple, List
 from dataclasses import dataclass
 
 # User-Agent required by MusicBrainz API policy
-_USER_AGENT = "yt-dlp-convenient-GUI/2.1.0 (https://github.com/Nicolas-music/yt-dlp-convenient-GUI)"
+_USER_AGENT = "Libretto/2.1.0 (https://github.com/Nicolas-Gth/libretto)"
 _MB_BASE = "https://musicbrainz.org/ws/2"
 _CA_BASE = "https://coverartarchive.org"
 _LRCLIB_BASE = "https://lrclib.net/api"

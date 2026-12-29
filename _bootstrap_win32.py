@@ -14,7 +14,7 @@ import threading
 # When id is set early the taskbar icon carries our app name and
 # right-click  Pin to taskbar  pins the shortcut instead of python.exe.
 ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
-    "nicolasgth.ytdlp-convenient-gui")
+    "nicolasgth.libretto")
 
 _user32 = ctypes.windll.user32
 _kernel32 = ctypes.windll.kernel32
@@ -218,7 +218,7 @@ _splash_hwnd = None
 
 def install_pyside6_with_gui(pip_install_fn, msg):
     """Show a progress dialog while *pip_install_fn* runs."""
-    hwnd = create_window("yt-dlp Convenient GUI", 350, 80)
+    hwnd = create_window("Libretto", 350, 80)
     if hwnd:
         add_label(hwnd, msg, 15, 12, 320, 22, pt=10)
         add_marquee_bar(hwnd, 15, 40, 320, 22)
@@ -239,7 +239,7 @@ def show_splash(loading_text):
     """Show a splash window while the app loads."""
     global _splash_hwnd
     try:
-        hwnd = create_window("yt-dlp Convenient GUI", 300, 65)
+        hwnd = create_window("Libretto", 300, 65)
         if not hwnd:
             return
         add_marquee_bar(hwnd, 10, 10, 280, 18)

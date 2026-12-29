@@ -111,9 +111,10 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
         self.right_stack.addWidget(self.results_container)
         self._apply_source_mode()
 
-        # Add tabs
-        self.tabs.addTab(self._download_tab, t("tabs.download"))
+        # Add tabs — the library is the primary view, downloads are secondary
         self.setup_files_tab()
+        self.tabs.addTab(self._download_tab, t("tabs.download"))
+        self.tabs.setCurrentWidget(self._files_tab)
 
         # Callbacks (set by controller)
         self.on_browse_callback = None

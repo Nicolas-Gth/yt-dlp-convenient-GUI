@@ -34,7 +34,7 @@ class _ConnectionTest(threading.Thread):
 
     def run(self):
         daemon = None
-        temp_dir = tempfile.mkdtemp(prefix="yt-dlp-gui-slskd-test-")
+        temp_dir = tempfile.mkdtemp(prefix="libretto-slskd-test-")
         try:
             # Use an isolated runtime directory so testing credentials can never
             # kill, reuse, or overwrite the daemon of the main application.

@@ -1,8 +1,8 @@
 """
-Main entry point for the yt-dlp Convenient GUI application.
+Main entry point for the Libretto application.
 
-This application provides a user-friendly graphical interface for downloading
-videos and audio from YouTube using yt-dlp.
+Libretto is a library manager for your audio collection, with a secondary
+download tab powered by yt-dlp and Soulseek.
 
 Architecture:
 - main.py: Entry point
@@ -46,11 +46,11 @@ def main():
     from startup_view import StartupDialog
 
     # Tell Qt our application name so it doesn't default to "pythonw.exe"
-    QCoreApplication.setApplicationName("yt-dlp Convenient GUI")
+    QCoreApplication.setApplicationName("Libretto")
     QCoreApplication.setOrganizationName("nicolasgth")
 
     app = QApplication.instance() or QApplication(sys.argv)
-    app.setDesktopFileName('yt-dlp-gui')
+    app.setDesktopFileName('libretto')
     if os.path.isfile(ICON_PATH):
         app.setWindowIcon(QIcon(ICON_PATH))
 
@@ -61,7 +61,7 @@ def main():
     if sys.platform == "win32":
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
-            "nicolasgth.ytdlp-convenient-gui")
+            "nicolasgth.libretto")
 
     # Apply saved theme & language so the startup dialog is translated
     saved_theme = settings_manager.get_setting('theme', 'system')

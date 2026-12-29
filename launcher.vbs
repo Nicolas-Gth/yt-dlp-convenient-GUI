@@ -1,4 +1,4 @@
-' launcher.vbs for yt-dlp Convenient GUI
+' launcher.vbs for Libretto
 ' Resolves pythonw.exe (venv first, then system PATH) and launches run.py silently.
 
 Dim WshShell, FSO, AppDir, VenvPython, SysPython, Args

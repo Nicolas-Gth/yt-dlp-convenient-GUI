@@ -1,5 +1,5 @@
 """
-Data models package for yt-dlp Convenient GUI.
+Data models package for Libretto.
 
 This package contains all data structures and models used throughout the application.
 """

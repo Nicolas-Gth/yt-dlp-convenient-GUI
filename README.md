@@ -1,29 +1,40 @@
-# yt-dlp Convenient GUI
+# Libretto
 <div align="center">
-  <img src="assets/yt-dlp_convenient_gui_icon.png" alt="yt-dlp Convenient GUI" width="300">
+  <img src="assets/libretto_icon.png" alt="Libretto" width="300">
   <p>
-    <a href="https://github.com/Nicolas-Gth/yt-dlp-convenient-GUI/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Nicolas-Gth/yt-dlp-convenient-GUI?style=flat&color=blue" alt="License"></a>
+    <a href="https://github.com/Nicolas-Gth/libretto/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Nicolas-Gth/libretto?style=flat&color=blue" alt="License"></a>
     <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-success?style=flat" alt="Supported OS">
     <img src="https://img.shields.io/badge/Python-3.x-yellow?style=flat&logo=python&logoColor=white" alt="Python">
-    <a href="https://github.com/Nicolas-Gth/yt-dlp-convenient-GUI/stargazers"><img src="https://img.shields.io/github/stars/Nicolas-Gth/yt-dlp-convenient-GUI?style=flat&color=gold" alt="Stars"></a>
-    <a href="https://github.com/Nicolas-Gth/yt-dlp-convenient-GUI/pulse"><img src="https://img.shields.io/github/commit-activity/m/Nicolas-Gth/yt-dlp-convenient-GUI?style=flat&color=007ec6" alt="Commits per month"></a>
+    <a href="https://github.com/Nicolas-Gth/libretto/stargazers"><img src="https://img.shields.io/github/stars/Nicolas-Gth/libretto?style=flat&color=gold" alt="Stars"></a>
+    <a href="https://github.com/Nicolas-Gth/libretto/pulse"><img src="https://img.shields.io/github/commit-activity/m/Nicolas-Gth/libretto?style=flat&color=007ec6" alt="Commits per month"></a>
   </p>
 </div>
 
+Libretto is a desktop library manager for your audio collection, with a secondary
+download tab backed by yt-dlp and Soulseek.
+
 ## Preview
 <p align="center">
-  <img alt="downloading a song" src="https://github.com/user-attachments/assets/3d6a077f-5c6d-4511-9acb-1ec7c60f4284" width="40%" align="middle"/>
+  <img alt="editing a track in the library" src="https://github.com/user-attachments/assets/3d6a077f-5c6d-4511-9acb-1ec7c60f4284" width="40%" align="middle"/>
 
   <img src="https://github.com/user-attachments/assets/867aa06b-e105-448e-b754-bbf8632fb8f2" width="50%" align="middle"/>
 </p>
 
 ## Features
+
+### Library (main tab)
+- Browse and manage the audio files in your library folder
+- Edit metadata, cover art, and synchronized lyrics (LRC) directly in the app
+- Batch identification of missing tags, covers, and lyrics
+- Audio normalization for consistent playback volume
+- Reorganize files with a configurable folder/filename structure
+- Built-in player for previewing tracks
+
+### Downloads (secondary tab)
 - Download media in your preferred quality, bitrate, and format (MP4, MP3, Opus, or keep the original FLAC)
 - Soulseek as an alternative source, with the same metadata/cover/lyrics pipeline as yt-dlp
-- Audio normalization for consistent playback volume
 - Advanced metadata search: automatically fetches and embeds rich track info (artist, album, cover art, etc.)
 - Synchronized lyrics search: embeds time-synced lyrics (LRC) directly into downloaded files
-- Edit easily the files in your downloads folder
 - Remembers settings
 - Warns you if videos from your playlist are no longer accessible, private or age-restricted so you can search for an alternative or set a cookies file.
 
@@ -53,28 +64,29 @@ and share, and for respecting the laws that apply to you.
 
 Settings are stored in the standard per-user directory:
 
-- Linux: `~/.config/yt-dlp-convenient-gui/yt-dlp-gui-config.json`
-- macOS: `~/Library/Application Support/yt-dlp-convenient-gui/`
-- Windows: `%APPDATA%\yt-dlp-convenient-gui\`
+- Linux: `~/.config/libretto/libretto-config.json`
+- macOS: `~/Library/Application Support/libretto/`
+- Windows: `%APPDATA%\libretto\`
 
-An existing `yt-dlp-gui-config.json` at the project root is migrated
-automatically on first launch (the original file is kept as a backup).
+When upgrading from the former app name, the old `yt-dlp-convenient-gui`
+directories and `yt-dlp-gui-config.json` files are migrated automatically on
+first launch.
 
 ## Installation
 
 ### Download
 <div align="center">
-  <a href="https://github.com/Nicolas-Gth/yt-dlp-convenient-GUI/releases/latest/download/yt-dlp-convenient-gui-setup.exe"><img src="https://img.shields.io/github/v/release/Nicolas-Gth/yt-dlp-convenient-GUI?style=for-the-badge&color=2ea043&labelColor=2ea043&label=%E2%86%93%20Download%20for%20Windows" alt="Download Latest Version for Windows"></a>
-  <a href="https://github.com/Nicolas-Gth/yt-dlp-convenient-GUI/releases/latest/download/yt-dlp-convenient-GUI.zip"><img src="https://img.shields.io/github/v/release/Nicolas-Gth/yt-dlp-convenient-GUI?style=for-the-badge&color=2ea043&labelColor=2ea043&label=%E2%86%93%20Download%20for%20MacOS/Linux" alt="Download Latest Version for MacOS/Linux"></a>
+  <a href="https://github.com/Nicolas-Gth/libretto/releases/latest/download/libretto-setup.exe"><img src="https://img.shields.io/github/v/release/Nicolas-Gth/libretto?style=for-the-badge&color=2ea043&labelColor=2ea043&label=%E2%86%93%20Download%20for%20Windows" alt="Download Latest Version for Windows"></a>
+  <a href="https://github.com/Nicolas-Gth/libretto/releases/latest/download/libretto.zip"><img src="https://img.shields.io/github/v/release/Nicolas-Gth/libretto?style=for-the-badge&color=2ea043&labelColor=2ea043&label=%E2%86%93%20Download%20for%20MacOS/Linux" alt="Download Latest Version for MacOS/Linux"></a>
 </div>
 <br>
 
-Alternatively you can clone this repository with `git clone https://github.com/Nicolas-Gth/yt-dlp-convenient-GUI.git`
+Alternatively you can clone this repository with `git clone https://github.com/Nicolas-Gth/libretto.git`
 
-Both should be done in the directory where you want the app to be installed (your user folder for example. 
+Both should be done in the directory where you want the app to be installed (your user folder for example.
 
 ### Windows Users
-Run `yt-dlp-convenient-gui-setup.exe`
+Run `libretto-setup.exe`
 
 ### macOS & Linux Users
 Depending on your desktop environment, you might be able to double-click `install.sh` or right-click it and select *Run in Terminal* or a similar option.

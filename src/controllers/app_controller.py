@@ -56,7 +56,7 @@ class ApplicationController:
         # Set AppUserModelID on Windows so the taskbar shows our icon instead of generic Python
         if sys.platform == 'win32':
             import ctypes
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('nicolas-gth.yt-dlp-convenient-gui')
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('nicolasgth.libretto')
         self.app = QApplication.instance() or QApplication(sys.argv)
         # Apply saved or system theme
         saved_theme = settings_manager.get_setting('theme', 'system')

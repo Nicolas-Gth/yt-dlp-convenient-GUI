@@ -13,13 +13,15 @@ temp
 slskd/
 
 # User settings and configuration
+libretto-config.json
+**/libretto-config.json
 yt-dlp-gui-config.json
 **/yt-dlp-gui-config.json
 cookies.txt
 
 # Installer output
 installer/
-yt-dlp-convenient-gui-setup.exe
+libretto-setup.exe
 version_installer.txt
 python-*.exe
 

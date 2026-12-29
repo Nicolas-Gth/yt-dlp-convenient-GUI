@@ -18,7 +18,7 @@ from utils.i18n_utils import t
 from .models import SoulseekFile, is_audio
 from .search import rank_files
 
-_USER_AGENT = "yt-dlp-convenient-GUI (Soulseek integration)"
+_USER_AGENT = "Libretto (Soulseek integration)"
 
 
 class SlskdError(RuntimeError):

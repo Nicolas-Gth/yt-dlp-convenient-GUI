@@ -1,5 +1,5 @@
 """
-Utilities package for yt-dlp Convenient GUI.
+Utilities package for Libretto.
 
 This package contains helper functions and utility modules.
 

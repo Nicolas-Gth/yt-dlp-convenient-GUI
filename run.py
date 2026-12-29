@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Single-click launcher for yt-dlp Convenient GUI.
+Single-click launcher for Libretto.
 
 This script handles the full bootstrap:
   1. Creates a virtual environment if needed
@@ -165,7 +165,7 @@ def main():
     if sys.platform == "win32":
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
-            "nicolasgth.ytdlp-convenient-gui")
+            "nicolasgth.libretto")
 
     _gui.show_splash(_bootstrap_t("startup.loading"))
 

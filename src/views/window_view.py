@@ -231,10 +231,10 @@ class WindowMixin:
 
         # Tab titles
         if hasattr(self, 'tabs'):
-            self.tabs.setTabText(0, t("tabs.download"))
-            idx = self.tabs.indexOf(getattr(self, '_files_tab', None))
-            if idx >= 0:
-                self.tabs.setTabText(idx, t("tabs.files"))
+            for tab_attr, key in (('_files_tab', 'tabs.files'), ('_download_tab', 'tabs.download')):
+                idx = self.tabs.indexOf(getattr(self, tab_attr, None))
+                if idx >= 0:
+                    self.tabs.setTabText(idx, t(key))
 
     def _open_install_folder(self):
         """Open the application installation folder in the system file browser."""

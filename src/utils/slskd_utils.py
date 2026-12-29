@@ -53,7 +53,7 @@ def platform_fragment() -> str:
 def _http_json(url: str, timeout: float = 15.0) -> dict:
     request = urllib.request.Request(url, headers={
         "Accept": "application/vnd.github+json",
-        "User-Agent": "yt-dlp-convenient-GUI",
+        "User-Agent": "Libretto",
     })
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
@@ -154,7 +154,7 @@ def download_release(
     os.close(fd)
     received = 0
     try:
-        request = urllib.request.Request(url, headers={"User-Agent": "yt-dlp-convenient-GUI"})
+        request = urllib.request.Request(url, headers={"User-Agent": "Libretto"})
         try:
             with urllib.request.urlopen(request, timeout=30) as response, open(tmp_path, "wb") as handle:
                 total = int(response.headers.get("Content-Length") or 0)

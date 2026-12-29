@@ -1,13 +1,13 @@
 #!/bin/bash
-# yt-dlp Convenient GUI — Linux installer & shortcut manager
+# Libretto — Linux installer & shortcut manager
 #
 # Usage:
 #   ./install.sh            → Show shortcut dialog, install desktop entry, launch app
 #   ./install.sh --launch   → Launch the app directly (used by desktop shortcut)
 
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
-APP_NAME="yt-dlp Convenient GUI"
-ICON_SRC="${APP_DIR}/assets/yt-dlp_convenient_gui_icon.png"
+APP_NAME="Libretto"
+ICON_SRC="${APP_DIR}/assets/libretto_icon.png"
 
 # -------------------------------------------------------------------
 # Lightweight i18n for the install phase (before python3 is guaranteed)
@@ -17,7 +17,9 @@ _raw_t() {
     local key="$1"
     local lang=""
     # Try to read language from config
-    if [[ -f "${APP_DIR}/yt-dlp-gui-config.json" ]]; then
+    if [[ -f "${APP_DIR}/libretto-config.json" ]]; then
+        lang=$(grep -oP '"language"\s*:\s*"\K[^"]+' "${APP_DIR}/libretto-config.json" 2>/dev/null)
+    elif [[ -f "${APP_DIR}/yt-dlp-gui-config.json" ]]; then
         lang=$(grep -oP '"language"\s*:\s*"\K[^"]+' "${APP_DIR}/yt-dlp-gui-config.json" 2>/dev/null)
     fi
     if [[ -z "$lang" || "$lang" == "system" ]]; then
@@ -158,16 +160,20 @@ fi
 
 if [[ "$OSTYPE" == "darwin"* ]]; then
     # macOS: create a .app bundle in /Applications
-    MACOS_APP="/Applications/yt-dlp Convenient GUI.app"
+    MACOS_APP="/Applications/Libretto.app"
+    LEGACY_MACOS_APP="/Applications/yt-dlp Convenient GUI.app"
 else
     # Linux: .desktop entry + launcher script
-    ICON_NAME="yt-dlp-convenient-gui"
+    ICON_NAME="libretto"
     ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
     ICON_DEST="${ICON_DIR}/${ICON_NAME}.png"
     DESKTOP_DIR="$HOME/.local/share/applications"
-    DESKTOP_FILE="${DESKTOP_DIR}/yt-dlp-gui.desktop"
+    DESKTOP_FILE="${DESKTOP_DIR}/libretto.desktop"
     LAUNCHER_DIR="$HOME/.local/bin"
-    LAUNCHER="${LAUNCHER_DIR}/yt-dlp-gui-launcher"
+    LAUNCHER="${LAUNCHER_DIR}/libretto-launcher"
+    LEGACY_DESKTOP_FILE="${DESKTOP_DIR}/yt-dlp-gui.desktop"
+    LEGACY_LAUNCHER="${LAUNCHER_DIR}/yt-dlp-gui-launcher"
+    LEGACY_ICON_DEST="${ICON_DIR}/yt-dlp-convenient-gui.png"
 fi
 
 # -------------------------------------------------------------------
@@ -236,6 +242,8 @@ if [[ "$OSTYPE" == "darwin"* ]]; then
     }
 
     _install_shortcut() {
+        # Remove the shortcut from the former app name if it exists
+        rm -rf "$LEGACY_MACOS_APP"
         local contents="$MACOS_APP/Contents"
         local macos_dir="$contents/MacOS"
         local resources="$contents/Resources"
@@ -245,7 +253,7 @@ if [[ "$OSTYPE" == "darwin"* ]]; then
         # Convert PNG icon to icns (macOS native format)
         if [[ -f "$ICON_SRC" ]]; then
             local iconset
-            iconset=$(mktemp -d "${TMPDIR:-/tmp}/ytdlp_icon.XXXXXX").iconset
+            iconset=$(mktemp -d "${TMPDIR:-/tmp}/libretto_icon.XXXXXX").iconset
             mkdir -p "$iconset"
             sips -z 256 256 "$ICON_SRC" --out "$iconset/icon_256x256.png" >/dev/null 2>&1
             sips -z 128 128 "$ICON_SRC" --out "$iconset/icon_128x128.png" >/dev/null 2>&1
@@ -261,11 +269,11 @@ if [[ "$OSTYPE" == "darwin"* ]]; then
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>yt-dlp Convenient GUI</string>
+    <string>Libretto</string>
     <key>CFBundleDisplayName</key>
-    <string>yt-dlp Convenient GUI</string>
+    <string>Libretto</string>
     <key>CFBundleIdentifier</key>
-    <string>com.nicolasgth.ytdlp-convenient-gui</string>
+    <string>com.nicolasgth.libretto</string>
     <key>CFBundleExecutable</key>
     <string>launcher.sh</string>
     <key>CFBundleIconFile</key>
@@ -297,7 +305,7 @@ WRAPPER_HEAD
 APP_DIR="${APP_DIR}"
 if [[ ! -d "\$APP_DIR" ]] || [[ ! -f "\$APP_DIR/install.sh" ]]; then
     msg="${moved_msg//\{path\}/\$APP_DIR}"
-    osascript -e "display dialog \"\$msg\" with title \"yt-dlp Convenient GUI\" buttons {\"OK\"} default button \"OK\"" 2>/dev/null
+    osascript -e "display dialog \"\$msg\" with title \"Libretto\" buttons {\"OK\"} default button \"OK\"" 2>/dev/null
     exit 1
 fi
 exec "\$APP_DIR/install.sh" --launch
@@ -335,6 +343,9 @@ else
         local moved_msg
         moved_msg=$(t "shortcut.moved")
 
+        # Remove the shortcut from the former app name if it exists
+        rm -f "$LEGACY_DESKTOP_FILE" "$LEGACY_LAUNCHER" "$LEGACY_ICON_DEST"
+
         mkdir -p "$ICON_DIR"
         cp "$ICON_SRC" "$ICON_DEST"
 
@@ -345,9 +356,9 @@ APP_DIR="${APP_DIR}"
 if [[ ! -d "\$APP_DIR" ]] || [[ ! -f "\$APP_DIR/install.sh" ]]; then
     msg="${moved_msg//\{path\}/\$APP_DIR}"
     if command -v zenity >/dev/null 2>&1; then
-        zenity --error --title="yt-dlp Convenient GUI" --text="\$msg" 2>/dev/null
+        zenity --error --title="Libretto" --text="\$msg" 2>/dev/null
     elif command -v notify-send >/dev/null 2>&1; then
-        notify-send -u critical "yt-dlp Convenient GUI" "\$msg"
+        notify-send -u critical "Libretto" "\$msg"
     fi
     exit 1
 fi
@@ -362,13 +373,13 @@ WRAPPER
         install -m 644 /dev/stdin "$DESKTOP_FILE" <<EOF
 [Desktop Entry]
 Type=Application
-Name=yt-dlp Convenient GUI
+Name=Libretto
 Comment=${_comment}
 Exec=${LAUNCHER}
 Icon=${ICON_NAME}
 Terminal=false
 Categories=AudioVideo;
-StartupWMClass=yt-dlp-convenient-gui
+StartupWMClass=libretto
 EOF
     }
 

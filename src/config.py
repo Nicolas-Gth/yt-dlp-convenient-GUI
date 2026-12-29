@@ -1,5 +1,5 @@
 """
-Configuration and constants for the yt-dlp GUI application.
+Configuration and constants for the Libretto application.
 """
 import os
 import sys
@@ -10,7 +10,7 @@ from version import get_version
 APP_VERSION = get_version()
 
 # Application name
-APP_NAME = "yt-dlp Convenient GUI"
+APP_NAME = "Libretto"
 
 # Application constants
 APP_TITLE = f"{APP_NAME} v{APP_VERSION}"
@@ -70,7 +70,7 @@ FILE_FORMATS = {
 # Paths
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 ICON_PATH = os.path.join(SCRIPT_DIR, '..', 'assets',
-                         'yt-dlp_convenient_gui_icon.png' if sys.platform != 'win32' else 'icon.ico')
+                         'libretto_icon.png' if sys.platform != 'win32' else 'icon.ico')
 DOWNLOAD_ICON_PATH = os.path.join(SCRIPT_DIR, '..', 'assets', 'ui', 'download-icon.svg')
 REFRESH_ICON_PATH = os.path.join(SCRIPT_DIR, '..', 'assets', 'ui', 'refresh-icon-light.svg')
 PLACEHOLDER_ICON_PATH = os.path.join(SCRIPT_DIR, '..', 'assets', 'ui', 'image-placeholder-icon.svg')
