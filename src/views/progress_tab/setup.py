@@ -138,9 +138,12 @@ class ProgressSetupMixin(ProgressLayoutMixin):
             self._eta_timer.timeout.connect(self._update_eta_timer)
             self._eta_timer.start(1000)
 
+        # Keep any extra vertical space below the progress content instead of
+        # stretching the label/frame, so the progress bar stays near the top.
+        frame_layout.addStretch(1)
         self.group_layout.setStretchFactor(self.progress_inner, 0)
         self.progress_inner_layout.addWidget(self.progress_frame)
-        self.progress_inner_layout.addStretch()
+        self.progress_inner_layout.addStretch(1)
 
         # Reset tables-related state
         self._tables_splitter = None

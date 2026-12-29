@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import (
     QVBoxLayout, QHBoxLayout, QLabel, QGroupBox,
-    QTableWidgetItem, QHeaderView, QAbstractItemView, QSplitter, QWidget
+    QTableWidgetItem, QAbstractItemView, QSplitter, QWidget
 )
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QFont
@@ -63,13 +63,12 @@ class ProgressTablesMixin:
 
             self._skipped_table = AppTableWidget(
                 0, 4,
-                column_modes=(
-                    QHeaderView.ResizeToContents,
-                    QHeaderView.Stretch,
-                    QHeaderView.Stretch,
-                    QHeaderView.Stretch,
-                ),
-                stretch_last=False,
+                settings_key="skipped_table_column_widths",
+                default_widths=(28, 170, 230, 200),
+                min_widths={column: 40 for column in range(1, 4)},
+                fixed_widths={0: 28},
+                minimum_width=40,
+                stretch_last=True,
             )
             self._skipped_table.setHorizontalHeaderLabels([
                 "#",
@@ -78,6 +77,7 @@ class ProgressTablesMixin:
                 t("progress.table.reason"),
             ])
             self._skipped_table.setSelectionMode(QAbstractItemView.ExtendedSelection)
+            self._skipped_table.restore_column_widths()
 
             skipped_layout.addWidget(self._skipped_table, 1)
             splitter = self._get_or_create_tables_splitter()

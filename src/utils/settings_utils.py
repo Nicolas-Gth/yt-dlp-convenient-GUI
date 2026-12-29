@@ -54,6 +54,7 @@ class SettingsManager:
             "soulseek_auto_start": True,
             "soulseek_table_column_widths": [],
             "downloaded_table_column_widths": [],
+            "skipped_table_column_widths": [],
             "download_splitter_sizes": [],
             "files_splitter_sizes": [],
             "files_visible_columns": ["filename", "title", "artist", "lyrics", "size", "modified"]
