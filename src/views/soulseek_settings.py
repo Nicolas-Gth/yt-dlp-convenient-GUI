@@ -6,13 +6,14 @@ import tempfile
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, Qt, QSize, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
+    QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout,
     QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout,
 )
 
 from utils import settings_manager
+from utils.theme_utils import muted_icon
 from utils.i18n_utils import t
 
 from soulseek.daemon import SlskdDaemon
@@ -85,37 +86,67 @@ class SoulseekSettingsDialog(QDialog):
         self._thread = None
 
         config = settings_manager.get_soulseek_config()
+        raw_custom_share_dir = settings_manager.get_setting("soulseek_share_dir", "") or ""
+        use_download_dir = bool(config.get("soulseek_share_use_download_dir", True))
+        self._custom_share_dir = raw_custom_share_dir
+        self._auto_share_active = False
 
         layout = QVBoxLayout(self)
-        form = QFormLayout()
+
+        account_group = QGroupBox(t("soulseek.settings.account_group"))
+        account_layout = QVBoxLayout(account_group)
+        account_form = QFormLayout()
 
         self.username_entry = QLineEdit(config.get("soulseek_username", "") or "")
         self.username_entry.setPlaceholderText(t("soulseek.settings.username_placeholder"))
-        form.addRow(t("soulseek.settings.username"), self.username_entry)
+        account_form.addRow(t("soulseek.settings.username"), self.username_entry)
 
         self.password_entry = QLineEdit(config.get("soulseek_password", "") or "")
         self.password_entry.setEchoMode(QLineEdit.Password)
-        form.addRow(t("soulseek.settings.password"), self.password_entry)
-
-        self.share_check = QCheckBox(t("soulseek.settings.share_enabled"))
-        self.share_check.setChecked(bool(config.get("soulseek_share_enabled", False)))
-        form.addRow("", self.share_check)
-
-        share_row = QHBoxLayout()
-        self.share_entry = QLineEdit(config.get("soulseek_share_dir", "") or "")
-        self.share_entry.setPlaceholderText(t("soulseek.settings.share_placeholder"))
-        self.share_browse = QPushButton("…")
-        self.share_browse.setFixedWidth(32)
-        self.share_browse.clicked.connect(self._browse_share)
-        share_row.addWidget(self.share_entry, 1)
-        share_row.addWidget(self.share_browse)
-        form.addRow(t("soulseek.settings.share_dir"), share_row)
-
-        layout.addLayout(form)
+        account_form.addRow(t("soulseek.settings.password"), self.password_entry)
+        account_layout.addLayout(account_form)
 
         account_note = QLabel(t("soulseek.settings.account_note"))
         account_note.setWordWrap(True)
-        layout.addWidget(account_note)
+        account_layout.addWidget(account_note)
+        layout.addWidget(account_group)
+
+        share_group = QGroupBox(t("soulseek.settings.share_group"))
+        share_layout = QVBoxLayout(share_group)
+
+        self.share_check = QCheckBox(t("soulseek.settings.share_enabled"))
+        self.share_check.setChecked(bool(config.get("soulseek_share_enabled", False)))
+        self.share_info_btn = QPushButton()
+        self.share_info_btn.setIcon(muted_icon("info"))
+        self.share_info_btn.setIconSize(QSize(14, 14))
+        self.share_info_btn.setFlat(True)
+        self.share_info_btn.setCursor(Qt.PointingHandCursor)
+        self.share_info_btn.setFixedSize(20, 20)
+        self.share_info_btn.clicked.connect(self._show_share_info)
+        share_header = QHBoxLayout()
+        share_header.setContentsMargins(0, 0, 0, 0)
+        share_header.setSpacing(4)
+        share_header.addWidget(self.share_check)
+        share_header.addWidget(self.share_info_btn)
+        share_header.addStretch()
+        share_layout.addLayout(share_header)
+
+        self.share_use_download_check = QCheckBox(t("soulseek.settings.use_download_dir"))
+        self.share_use_download_check.setChecked(use_download_dir)
+        share_layout.addWidget(self.share_use_download_check)
+
+        self.share_entry = QLineEdit(raw_custom_share_dir)
+        self.share_entry.setPlaceholderText(t("soulseek.settings.share_placeholder"))
+        share_layout.addWidget(self.share_entry)
+
+        share_warning = QLabel(t("soulseek.settings.share_warning"))
+        share_warning.setWordWrap(True)
+        share_layout.addWidget(share_warning)
+        layout.addWidget(share_group)
+
+        self.share_check.toggled.connect(self._update_share_controls)
+        self.share_use_download_check.toggled.connect(self._update_share_controls)
+        self._update_share_controls()
 
         self.status_label = QLabel("")
         self.status_label.setWordWrap(True)
@@ -165,25 +196,48 @@ class SoulseekSettingsDialog(QDialog):
 
         layout.activate()
         height = max(self.sizeHint().height(), 360)
-        self.setMinimumHeight(height)
-        self.resize(width, height)
+        self.setFixedSize(width, height)
         self._fitted = True
 
-    def _browse_share(self):
-        directory = QFileDialog.getExistingDirectory(
-            self, t("soulseek.settings.share_dir"), self.share_entry.text() or ""
+    def _show_share_info(self):
+        QMessageBox.information(
+            self,
+            t("soulseek.settings.share_info_title"),
+            t("soulseek.settings.share_info_text"),
         )
-        if directory:
-            self.share_entry.setText(directory)
-            self.share_check.setChecked(True)
+
+    def _download_dir(self) -> str:
+        return settings_manager.get_last_download_directory() or ""
+
+    def _update_share_controls(self, *_args):
+        auto = self.share_use_download_check.isChecked()
+        if auto:
+            if not self._auto_share_active:
+                self._custom_share_dir = self.share_entry.text().strip()
+                self._auto_share_active = True
+            self.share_entry.setText(self._download_dir())
+            self.share_entry.setReadOnly(True)
+            self.share_entry.setEnabled(False)
+        else:
+            if self._auto_share_active:
+                self.share_entry.setText(self._custom_share_dir)
+                self._auto_share_active = False
+            self.share_entry.setReadOnly(False)
+            self.share_entry.setEnabled(True)
 
     def _current_settings(self) -> dict:
         values = settings_manager.get_soulseek_config()
+        use_download_dir = self.share_use_download_check.isChecked()
+        share_dir = (
+            self._download_dir() if use_download_dir
+            else self.share_entry.text().strip()
+        )
         values.update({
             "soulseek_username": self.username_entry.text().strip(),
             "soulseek_password": self.password_entry.text(),
             "soulseek_share_enabled": self.share_check.isChecked(),
-            "soulseek_share_dir": self.share_entry.text().strip(),
+            "soulseek_share_use_download_dir": use_download_dir,
+            "soulseek_share_dir": share_dir,
         })
         return values
 
@@ -208,13 +262,6 @@ class SoulseekSettingsDialog(QDialog):
     def _on_test_ok(self, username: str):
         self.test_button.setEnabled(True)
         self.status_label.setText(t("soulseek.settings.connected", username=username))
-        QMessageBox.information(
-            self,
-            t("soulseek.settings.title"),
-            t("soulseek.settings.connected", username=username)
-            + "\n\n"
-            + t("soulseek.settings.account_note"),
-        )
 
     def _on_test_failed(self, message: str):
         self.test_button.setEnabled(True)
@@ -223,10 +270,16 @@ class SoulseekSettingsDialog(QDialog):
 
     def _save(self):
         values = self._current_settings()
+        use_download_dir = self.share_use_download_check.isChecked()
+        custom_dir = (
+            self._custom_share_dir if use_download_dir
+            else self.share_entry.text().strip()
+        )
         settings_manager.save_soulseek_config(
             soulseek_username=values["soulseek_username"],
             soulseek_password=values["soulseek_password"],
             soulseek_share_enabled=values["soulseek_share_enabled"],
-            soulseek_share_dir=values["soulseek_share_dir"],
+            soulseek_share_use_download_dir=use_download_dir,
+            soulseek_share_dir=custom_dir,
         )
         self.accept()

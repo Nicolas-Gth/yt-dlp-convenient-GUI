@@ -51,6 +51,7 @@ class SettingsManager:
             "soulseek_password": "",
             "soulseek_share_dir": "",
             "soulseek_share_enabled": False,
+            "soulseek_share_use_download_dir": True,
             "soulseek_slskd_path": "",      # empty = auto-download / bundled
             "soulseek_external_url": "",    # non-empty = use an existing slskd
             "soulseek_external_api_key": "",
@@ -219,6 +220,7 @@ class SettingsManager:
         "soulseek_password",
         "soulseek_share_dir",
         "soulseek_share_enabled",
+        "soulseek_share_use_download_dir",
         "soulseek_slskd_path",
         "soulseek_external_url",
         "soulseek_external_api_key",
@@ -227,8 +229,13 @@ class SettingsManager:
     def get_soulseek_config(self) -> Dict[str, Any]:
         """Return every Soulseek-related setting with defaults applied."""
         settings = self.load_settings()
-        return {key: settings.get(key, self._default_settings.get(key))
-                for key in self._SOULSEEK_KEYS}
+        config = {
+            key: settings.get(key, self._default_settings.get(key))
+            for key in self._SOULSEEK_KEYS
+        }
+        if config.get("soulseek_share_use_download_dir", True):
+            config["soulseek_share_dir"] = self.get_last_download_directory() or ""
+        return config
 
     def save_soulseek_config(self, **changes) -> None:
         """Persist a subset of the Soulseek settings."""
