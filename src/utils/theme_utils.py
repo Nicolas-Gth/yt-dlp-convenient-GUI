@@ -11,7 +11,7 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QProxyStyle, QStyle
 from PySide6.QtCore import QByteArray, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtSvg import QSvgRenderer
@@ -24,11 +24,11 @@ _HICOLOR_ICON_DIR = _ASSETS_DIR / "icons" / "hicolor"
 THEME_COLORS = {
     "light": {
         "accent": "#8f6b3d", "accent_text": "#fff8eb",
-        "primary": "#8f6b3d", "primary_hover": "#997443", "primary_text": "#fff8eb",
+        "primary": "#1f7a3d", "primary_hover": "#2c8f52", "primary_text": "#ffffff",
     },
     "dark": {
         "accent": "#b89761", "accent_text": "#241a10",
-        "primary": "#b89761", "primary_hover": "#c2a16e", "primary_text": "#241a10",
+        "primary": "#1f7a3d", "primary_hover": "#2c8f52", "primary_text": "#ffffff",
     },
     "paper": {
         "accent": "#8b6b4a", "accent_text": "#fff8eb",
@@ -42,6 +42,15 @@ DANGER_HOVER = "#c94444"
 DANGER_TEXT = "#ffffff"
 DISABLED_BUTTON = "#666666"
 DISABLED_TEXT = "#ffffff"
+
+class _LibrettoStyle(QProxyStyle):
+    """Fusion style with plain dialog buttons (no checkmark/cross icons)."""
+
+    def styleHint(self, hint, option=None, widget=None, returnData=None):
+        if hint == QStyle.SH_DialogButtonBox_ButtonsHaveIcons:
+            return 0
+        return super().styleHint(hint, option, widget, returnData)
+
 
 # Resolved theme currently applied to the application ("light", "dark" or "paper").
 _ACTIVE_THEME = "light"
@@ -550,8 +559,8 @@ def disabled_button_style() -> str:
 def apply_theme(app: QApplication, name: str):
     """Apply the given theme ('system', 'dark', 'light', or 'paper') to *app*."""
     global _ACTIVE_THEME, _ACTIVE_COLORS
-    app.setStyle('Fusion')
-    use_system_accent = False
+    if not isinstance(app.style(), _LibrettoStyle):
+        app.setStyle(_LibrettoStyle('Fusion'))
     if name == 'dark':
         resolved = 'dark'
     elif name == 'light':
@@ -560,19 +569,13 @@ def apply_theme(app: QApplication, name: str):
         resolved = 'paper'
     else:
         resolved = 'dark' if system_prefers_dark() else 'light'
-        use_system_accent = True
     colors = dict(THEME_COLORS[resolved])
-    if use_system_accent:
+    if resolved != 'paper':
         system_color = detect_system_accent()
         if system_color is not None and system_color.isValid():
-            accent = system_color.name()
-            accent_text = _contrast_text_color(system_color)
             colors.update({
-                "accent": accent,
-                "accent_text": accent_text,
-                "primary": accent,
-                "primary_text": accent_text,
-                "primary_hover": _mix_color(accent, "#ffffff", 0.12),
+                "accent": system_color.name(),
+                "accent_text": _contrast_text_color(system_color),
             })
     _ACTIVE_COLORS = colors
     _ACTIVE_THEME = resolved
