@@ -4,6 +4,8 @@ Theme management utilities.
 Provides dark / light / paper palette definitions and system-preference detection
 so the controller stays lean.
 """
+import os
+import re
 import subprocess
 import sys
 from functools import lru_cache
@@ -43,6 +45,213 @@ DISABLED_TEXT = "#ffffff"
 
 # Resolved theme currently applied to the application ("light", "dark" or "paper").
 _ACTIVE_THEME = "light"
+_ACTIVE_COLORS = dict(THEME_COLORS["light"])
+
+# GNOME accent-color setting names (GNOME 47+)
+_GNOME_ACCENT_COLORS = {
+    "blue": "#3584e4",
+    "teal": "#2190a4",
+    "green": "#3a944a",
+    "yellow": "#c88800",
+    "orange": "#ed5b00",
+    "red": "#e62d42",
+    "pink": "#d56199",
+    "purple": "#9141ac",
+    "slate": "#6f8396",
+}
+
+# macOS AppleAccentColor indexes
+_MACOS_ACCENT_COLORS = {
+    "-1": "#8e8e93",  # graphite
+    "0": "#ff453a",   # red
+    "1": "#ff9f0a",   # orange
+    "2": "#ffd60a",   # yellow
+    "3": "#32d74b",   # green
+    "4": "#0a84ff",   # blue
+    "5": "#bf5af2",   # purple
+    "6": "#ff375f",   # pink
+}
+
+
+def _parse_rgb(value: str):
+    """Parse a KDE-style 'r,g,b' colour string into a QColor, or None."""
+    value = value.strip()
+    if not value:
+        return None
+    if value.startswith("#"):
+        color = QColor(value)
+        return color if color.isValid() else None
+    parts = [part.strip() for part in value.split(",")]
+    if len(parts) < 3:
+        return None
+    try:
+        r, g, b = (int(round(float(part))) for part in parts[:3])
+    except ValueError:
+        return None
+    if not all(0 <= channel <= 255 for channel in (r, g, b)):
+        return None
+    return QColor(r, g, b)
+
+
+def _read_kde_value(group: str, key: str):
+    """Read a value from kdeglobals via kreadconfig or the config file."""
+    for command in ("kreadconfig6", "kreadconfig5"):
+        try:
+            out = subprocess.check_output(
+                [command, "--file", "kdeglobals", "--group", group, "--key", key],
+                stderr=subprocess.DEVNULL, timeout=2,
+            ).decode().strip()
+            if out:
+                return out
+        except Exception:
+            pass
+    try:
+        import configparser
+
+        parser = configparser.ConfigParser(interpolation=None)
+        parser.read(Path.home() / ".config" / "kdeglobals", encoding="utf-8")
+        return parser.get(group, key, fallback="")
+    except Exception:
+        return ""
+
+
+def _read_kde_accent():
+    """Read KDE's selection background (its darkened accent), else AccentColor."""
+    selection = _parse_rgb(_read_kde_value("Colors:Selection", "BackgroundNormal"))
+    if selection is not None:
+        return selection
+    return _parse_rgb(_read_kde_value("General", "AccentColor"))
+
+
+def _read_gnome_accent():
+    """Read the GNOME accent colour name from gsettings."""
+    try:
+        out = subprocess.check_output(
+            ["gsettings", "get", "org.gnome.desktop.interface", "accent-color"],
+            stderr=subprocess.DEVNULL, timeout=2,
+        ).decode().strip().strip("'\"")
+    except Exception:
+        return None
+    hex_color = _GNOME_ACCENT_COLORS.get(out.lower())
+    if hex_color:
+        return QColor(hex_color)
+    parsed = _parse_rgb(out)
+    return parsed if parsed is not None and parsed.isValid() else None
+
+
+def _read_portal_accent():
+    """Read the XDG desktop portal accent colour as an RGB float triple."""
+    try:
+        out = subprocess.check_output(
+            ["gdbus", "call", "--session",
+             "--dest", "org.freedesktop.portal.Desktop",
+             "--object-path", "/org/freedesktop/portal/desktop",
+             "--method", "org.freedesktop.portal.Settings.Read",
+             "org.freedesktop.appearance", "accent-color"],
+            stderr=subprocess.DEVNULL, timeout=3,
+        ).decode()
+    except Exception:
+        return None
+    numbers = re.findall(r"-?\d*\.?\d+", out)
+    if len(numbers) < 3:
+        return None
+    try:
+        r, g, b = (max(0, min(255, round(float(n) * 255))) for n in numbers[:3])
+    except ValueError:
+        return None
+    if r == 0 and g == 0 and b == 0:
+        return None
+    return QColor(r, g, b)
+
+
+def _read_linux_accent():
+    desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").upper()
+    if "KDE" in desktop or "PLASMA" in desktop:
+        return _read_kde_accent() or _read_portal_accent()
+    if "GNOME" in desktop:
+        return _read_gnome_accent() or _read_portal_accent()
+    return _read_kde_accent() or _read_gnome_accent() or _read_portal_accent()
+
+
+def _read_windows_accent():
+    """Read the Windows DWM accent colour (stored as 0xAABBGGRR)."""
+    try:
+        import winreg
+    except ImportError:
+        return None
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\DWM") as key:
+            value, _ = winreg.QueryValueEx(key, "AccentColor")
+    except OSError:
+        return None
+    value = int(value)
+    r = value & 0xFF
+    g = (value >> 8) & 0xFF
+    b = (value >> 16) & 0xFF
+    if r == 0 and g == 0 and b == 0:
+        return None
+    return QColor(r, g, b)
+
+
+def _read_macos_accent():
+    """Read the macOS accent / highlight colour."""
+    try:
+        out = subprocess.check_output(
+            ["defaults", "read", "-g", "AppleAccentColor"],
+            stderr=subprocess.DEVNULL, timeout=2,
+        ).decode().strip()
+        hex_color = _MACOS_ACCENT_COLORS.get(out)
+        if hex_color:
+            return QColor(hex_color)
+    except Exception:
+        pass
+    try:
+        parts = subprocess.check_output(
+            ["defaults", "read", "-g", "AppleHighlightColor"],
+            stderr=subprocess.DEVNULL, timeout=2,
+        ).decode().strip().split()
+        if len(parts) >= 3:
+            r, g, b = (max(0, min(255, round(float(v) * 255))) for v in parts[:3])
+            return QColor(r, g, b)
+    except Exception:
+        pass
+    # macOS default accent colour is blue
+    return QColor(_MACOS_ACCENT_COLORS["4"])
+
+
+def detect_system_accent():
+    """Return the OS accent colour as a QColor, or None if unavailable."""
+    try:
+        if sys.platform == "win32":
+            return _read_windows_accent()
+        if sys.platform == "darwin":
+            return _read_macos_accent()
+        return _read_linux_accent()
+    except Exception:
+        return None
+
+
+def _relative_luminance(color: QColor) -> float:
+    def channel(value: int) -> float:
+        value = value / 255.0
+        return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+    return (
+        0.2126 * channel(color.red())
+        + 0.7152 * channel(color.green())
+        + 0.0722 * channel(color.blue())
+    )
+
+
+def _contrast_text_color(background: QColor) -> str:
+    """Pick white or dark ink, whichever contrasts best with *background*."""
+    light = QColor("#ffffff")
+    dark = QColor("#14100c")
+    light_lum = _relative_luminance(light)
+    bg_lum = _relative_luminance(background)
+    light_ratio = (light_lum + 0.05) / (bg_lum + 0.05)
+    dark_ratio = (bg_lum + 0.05) / (_relative_luminance(dark) + 0.05)
+    return light.name() if light_ratio >= dark_ratio else dark.name()
 
 
 def system_prefers_dark() -> bool:
@@ -78,14 +287,14 @@ def system_prefers_dark() -> bool:
     return False
 
 
-def _build_dark_palette() -> QPalette:
+def _build_dark_palette(colors=None) -> QPalette:
     """Build the dark Fusion palette."""
     palette = QPalette()
     bg = QColor('#333333')
     dark = QColor('#2a2a2a')
     mid = QColor('#444444')
     text = QColor('white')
-    colors = THEME_COLORS["dark"]
+    colors = colors or THEME_COLORS["dark"]
     highlight = QColor(colors["accent"])
     palette.setColor(QPalette.Window, bg)
     palette.setColor(QPalette.WindowText, text)
@@ -110,14 +319,14 @@ def _build_dark_palette() -> QPalette:
     return palette
 
 
-def _build_light_palette() -> QPalette:
+def _build_light_palette(colors=None) -> QPalette:
     """Build the light Fusion palette."""
     palette = QPalette()
     bg = QColor('#f0f0f0')
     base = QColor('#ffffff')
     alt = QColor('#e8e8e8')
     text = QColor('#1a1a1a')
-    colors = THEME_COLORS["light"]
+    colors = colors or THEME_COLORS["light"]
     highlight = QColor(colors["accent"])
     palette.setColor(QPalette.Window, bg)
     palette.setColor(QPalette.WindowText, text)
@@ -142,14 +351,14 @@ def _build_light_palette() -> QPalette:
     return palette
 
 
-def _build_paper_palette() -> QPalette:
+def _build_paper_palette(colors=None) -> QPalette:
     """Build the warm, yellowed-paper palette with browned text."""
     palette = QPalette()
     bg = QColor('#f2e8cf')
     base = QColor('#fbf4e2')
     alt = QColor('#ece0c4')
     text = QColor('#5a4632')
-    colors = THEME_COLORS["paper"]
+    colors = colors or THEME_COLORS["paper"]
     highlight = QColor(colors["accent"])
     palette.setColor(QPalette.Window, bg)
     palette.setColor(QPalette.WindowText, text)
@@ -257,7 +466,7 @@ def current_theme_name() -> str:
 
 def primary_text_color() -> str:
     """Return the text/icon colour used on primary (action) buttons."""
-    return THEME_COLORS[_ACTIVE_THEME]["primary_text"]
+    return _ACTIVE_COLORS["primary_text"]
 
 
 def _mix_color(color: str, other: str, ratio: float) -> str:
@@ -311,7 +520,7 @@ def _button_stylesheet(base: str, hover: str, text: str) -> str:
 
 def primary_button_style() -> str:
     """Stylesheet for primary (action) push buttons."""
-    colors = THEME_COLORS[_ACTIVE_THEME]
+    colors = _ACTIVE_COLORS
     return _button_stylesheet(
         colors["primary"], colors["primary_hover"], colors["primary_text"]
     )
@@ -340,8 +549,9 @@ def disabled_button_style() -> str:
 
 def apply_theme(app: QApplication, name: str):
     """Apply the given theme ('system', 'dark', 'light', or 'paper') to *app*."""
-    global _ACTIVE_THEME
+    global _ACTIVE_THEME, _ACTIVE_COLORS
     app.setStyle('Fusion')
+    use_system_accent = False
     if name == 'dark':
         resolved = 'dark'
     elif name == 'light':
@@ -350,10 +560,25 @@ def apply_theme(app: QApplication, name: str):
         resolved = 'paper'
     else:
         resolved = 'dark' if system_prefers_dark() else 'light'
+        use_system_accent = True
+    colors = dict(THEME_COLORS[resolved])
+    if use_system_accent:
+        system_color = detect_system_accent()
+        if system_color is not None and system_color.isValid():
+            accent = system_color.name()
+            accent_text = _contrast_text_color(system_color)
+            colors.update({
+                "accent": accent,
+                "accent_text": accent_text,
+                "primary": accent,
+                "primary_text": accent_text,
+                "primary_hover": _mix_color(accent, "#ffffff", 0.12),
+            })
+    _ACTIVE_COLORS = colors
     _ACTIVE_THEME = resolved
     if resolved == 'dark':
-        app.setPalette(_build_dark_palette())
+        app.setPalette(_build_dark_palette(colors))
     elif resolved == 'paper':
-        app.setPalette(_build_paper_palette())
+        app.setPalette(_build_paper_palette(colors))
     else:
-        app.setPalette(_build_light_palette())
+        app.setPalette(_build_light_palette(colors))
