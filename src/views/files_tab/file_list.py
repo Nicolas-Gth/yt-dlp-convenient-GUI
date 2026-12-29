@@ -291,29 +291,26 @@ class FilesListMixin:
 
     def _on_files_context_menu(self, pos):
         """Right-click context menu on the file table."""
-        from PySide6.QtGui import QIcon
         from PySide6.QtWidgets import QStyle
         rows = set(idx.row() for idx in self._files_table.selectedIndexes())
         if not rows:
             return
+        from utils.theme_utils import themed_icon
         style = self._files_table.style()
         menu = QMenu(self._files_table)
         open_folder_action = menu.addAction(style.standardIcon(QStyle.SP_DirOpenIcon), t("files.open_folder"))
         menu.addSeparator()
-        copy_icon = QIcon.fromTheme("edit-copy")
-        if copy_icon.isNull():
-            copy_icon = style.standardIcon(QStyle.SP_FileIcon)
+        copy_icon = themed_icon("copy")
         copy_path_action = menu.addAction(copy_icon, t("files.copy_path"))
         copy_name_action = menu.addAction(copy_icon, t("files.copy_name"))
         menu.addSeparator()
-        restructure_action = menu.addAction(QIcon.fromTheme("edit-rename"), t("files.restructure_selected"))
+        restructure_action = menu.addAction(themed_icon("rename"), t("files.restructure_selected"))
         menu.addSeparator()
-        normalize_action = menu.addAction(QIcon.fromTheme("audio-volume-high"), t("files.normalize_context_menu"))
+        normalize_action = menu.addAction(themed_icon("normalize"), t("files.normalize_context_menu"))
         menu.addSeparator()
-        batch_icon = QIcon("assets/ui/search-icon-light.svg")
-        batch_action = menu.addAction(batch_icon, t("batch.context_menu"))
+        batch_action = menu.addAction(themed_icon("search"), t("batch.context_menu"))
         menu.addSeparator()
-        delete_action = menu.addAction(style.standardIcon(QStyle.SP_TrashIcon), t("files.delete"))
+        delete_action = menu.addAction(themed_icon("delete"), t("files.delete"))
         action = menu.exec(self._files_table.viewport().mapToGlobal(pos))
         if action == open_folder_action:
             self._open_selected_folders(rows)
@@ -451,10 +448,9 @@ class FilesListMixin:
         from PySide6.QtWidgets import (
             QDialog, QVBoxLayout, QHBoxLayout, QLineEdit, QComboBox, QPushButton, QLabel
         )
-        from PySide6.QtGui import QIcon
         from PySide6.QtCore import QSize
-        from config import INFO_ICON_PATH
         from utils.settings_utils import settings_manager
+        from utils.theme_utils import muted_icon
 
         filepaths = []
         for r in rows:
@@ -504,7 +500,7 @@ class FilesListMixin:
         template_row.addWidget(template_presets)
 
         info_btn = QPushButton()
-        info_btn.setIcon(QIcon(INFO_ICON_PATH))
+        info_btn.setIcon(muted_icon("info"))
         info_btn.setIconSize(QSize(14, 14))
         info_btn.setFlat(True)
         info_btn.setCursor(Qt.PointingHandCursor)

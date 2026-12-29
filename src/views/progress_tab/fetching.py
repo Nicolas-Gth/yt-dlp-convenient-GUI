@@ -1,9 +1,8 @@
 from PySide6.QtWidgets import QFrame, QVBoxLayout, QLabel, QProgressBar
-from PySide6.QtGui import QIcon
 from PySide6.QtCore import Qt
 
-from config import STOP_ICON_PATH
 from utils.i18n_utils import t
+from utils.theme_utils import danger_button_style, themed_icon
 
 
 class ProgressFetchingMixin:
@@ -15,14 +14,8 @@ class ProgressFetchingMixin:
         self.convert_button.hide()
         self.stop_button.setEnabled(True)
         self.stop_button.setText(" " + t("button.stop"))
-        self.stop_button.setIcon(QIcon(STOP_ICON_PATH))
-        self.stop_button.setStyleSheet("""
-            QPushButton {
-                background-color: #a63333; color: white; border: none;
-                border-radius: 4px; padding: 8px 16px;
-            }
-            QPushButton:hover { background-color: #c94444; }
-        """)
+        self.stop_button.setIcon(themed_icon("stop", color="#ffffff"))
+        self.stop_button.setStyleSheet(danger_button_style())
         self.stop_button.show()
 
         self.show_right_progress()

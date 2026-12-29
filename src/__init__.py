@@ -1,8 +1,8 @@
 """
-yt-dlp Convenient GUI - Source package.
+Libretto - Source package.
 
-A user-friendly graphical interface for downloading videos and audio from YouTube
-using yt-dlp with advanced features and native desktop integration.
+A library manager for your audio collection, with a secondary download tab
+powered by yt-dlp and Soulseek.
 
 Architecture:
 - main.py: Application entry point
@@ -14,7 +14,7 @@ Architecture:
 """
 
 __author__ = "Nicolas-Gth"
-__description__ = "A convenient GUI for yt-dlp with native desktop integration"
+__description__ = "Audio library manager with yt-dlp and Soulseek downloads"
 
 # Main application entry point
 from .main import main

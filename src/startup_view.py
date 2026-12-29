@@ -7,8 +7,9 @@ import sys
 from typing import Optional
 
 from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QIcon, QFont
+from PySide6.QtGui import QFont, QPalette
 from PySide6.QtWidgets import (
+    QApplication,
     QDialog,
     QVBoxLayout,
     QHBoxLayout,
@@ -18,8 +19,9 @@ from PySide6.QtWidgets import (
     QGridLayout,
 )
 
-from config import APP_NAME, ICON_PATH
+from config import APP_NAME
 from utils.i18n_utils import t
+from utils.theme_utils import app_icon
 from utils import startup_utils
 from utils.settings_utils import settings_manager
 
@@ -124,18 +126,28 @@ class StartupDialog(QDialog):
 
     _STATUS_COLORS = {
         "checking": "gray",
-        "installed": "#2ecc71",
         "missing": "#e74c3c",
         "outdated": "#f39c12",
         "installing": None,
         "extracting": None,
     }
 
+    @staticmethod
+    def _status_color(status: str):
+        """Return the colour for a status; 'installed' uses the theme accent."""
+        if status == "installed":
+            app = QApplication.instance()
+            if app is not None:
+                return app.palette().color(QPalette.Highlight).name()
+            return "#7a5833"
+        return StartupDialog._STATUS_COLORS.get(status)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle(APP_NAME)
-        if os.path.isfile(ICON_PATH):
-            self.setWindowIcon(QIcon(ICON_PATH))
+        icon = app_icon()
+        if not icon.isNull():
+            self.setWindowIcon(icon)
         self.setFixedWidth(420)
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowContextHelpButtonHint)
 
@@ -209,7 +221,7 @@ class StartupDialog(QDialog):
             "extracting": t("startup.status_extracting"),
         }
         lbl.setText(text_map.get(status, status))
-        color = self._STATUS_COLORS.get(status, "gray")
+        color = self._status_color(status)
         if color:
             lbl.setStyleSheet(f"color: {color};")
         else:

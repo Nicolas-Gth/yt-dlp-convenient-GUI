@@ -1,5 +1,5 @@
 """
-Controllers package for yt-dlp Convenient GUI.
+Controllers package for Libretto.
 
 This package contains all business logic and application control flow.
 """

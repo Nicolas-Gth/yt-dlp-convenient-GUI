@@ -1,9 +1,10 @@
 from PySide6.QtWidgets import QLabel, QWidget, QSlider, QStyle, QSizePolicy, QPushButton, QLayout
-from PySide6.QtGui import QPixmap, QResizeEvent, QIcon
+from PySide6.QtGui import QPixmap, QResizeEvent, QPalette
 from PySide6.QtCore import Qt, QSize, Signal, QRect, QPoint
 
 from views.common.pixmap_utils import round_pixmap
 from utils.i18n_utils import t
+from utils.theme_utils import themed_icon, themed_pixmap
 
 
 class _FlowLayout(QLayout):
@@ -96,7 +97,7 @@ class _ArtworkLabel(QLabel):
     @classmethod
     def _get_placeholder(cls) -> QPixmap:
         if cls._placeholder_pix is None:
-            cls._placeholder_pix = QPixmap("assets/ui/image-placeholder-icon.svg")
+            cls._placeholder_pix = themed_pixmap("image-placeholder", 256, 256, role=QPalette.PlaceholderText)
         return cls._placeholder_pix
 
     def setArtwork(self, pix):
@@ -141,7 +142,7 @@ class _ArtworkEditable(_ArtworkLabel):
         self._btn = QPushButton(" " + t("artwork.edit"))
         self._btn.setFixedSize(80, 28)
         self._btn.setCursor(Qt.PointingHandCursor)
-        self._btn.setIcon(QIcon("assets/ui/edit-icon-light.svg"))
+        self._btn.setIcon(themed_icon("edit", color="#ffffff"))
         self._btn.setIconSize(QSize(14, 14))
         self._btn.setStyleSheet(
             "QPushButton {"

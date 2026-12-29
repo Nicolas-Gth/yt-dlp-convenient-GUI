@@ -7,8 +7,9 @@ menu bar, and dynamic window resizing.
 from PySide6.QtGui import QFont, QIcon, QAction, QActionGroup, QDesktopServices
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtWidgets import QMenuBar, QMenu, QMessageBox, QWidgetAction, QCheckBox, QApplication
-from config import APP_TITLE, APP_NAME, APP_VERSION, APP_AUTHOR, APP_AUTHOR_URL, ICON_PATH, COOKIES_DIR
+from config import APP_TITLE, APP_NAME, APP_VERSION, APP_AUTHOR, APP_AUTHOR_URL, COOKIES_DIR
 from utils.i18n_utils import t, AVAILABLE_LANGUAGES, MENU_LANGUAGES
+from utils.theme_utils import app_icon
 from utils.settings_utils import settings_manager
 
 
@@ -19,7 +20,7 @@ class WindowMixin:
         """Initialize the main window."""
         self.setWindowTitle(APP_TITLE)
 
-        icon = QIcon(ICON_PATH)
+        icon = app_icon()
         if not icon.isNull():
             self.setWindowIcon(icon)
 
@@ -53,7 +54,7 @@ class WindowMixin:
         self._theme_menu = menu_bar.addMenu(t("menu.theme"))
         self._theme_group = QActionGroup(self)
         self._theme_group.setExclusive(True)
-        for key, data in [("menu.theme.system", "system"), ("menu.theme.dark", "dark"), ("menu.theme.light", "light")]:
+        for key, data in [("menu.theme.system", "system"), ("menu.theme.dark", "dark"), ("menu.theme.light", "light"), ("menu.theme.paper", "paper")]:
             action = QAction(t(key), self)
             action.setCheckable(True)
             action.setData(data)
@@ -156,7 +157,7 @@ class WindowMixin:
                 break
 
         # Theme action labels
-        theme_keys = ["menu.theme.system", "menu.theme.dark", "menu.theme.light"]
+        theme_keys = ["menu.theme.system", "menu.theme.dark", "menu.theme.light", "menu.theme.paper"]
         for action, key in zip(self._theme_group.actions(), theme_keys):
             action.setText(t(key))
 
@@ -231,10 +232,10 @@ class WindowMixin:
 
         # Tab titles
         if hasattr(self, 'tabs'):
-            self.tabs.setTabText(0, t("tabs.download"))
-            idx = self.tabs.indexOf(getattr(self, '_files_tab', None))
-            if idx >= 0:
-                self.tabs.setTabText(idx, t("tabs.files"))
+            for tab_attr, key in (('_files_tab', 'tabs.files'), ('_download_tab', 'tabs.download')):
+                idx = self.tabs.indexOf(getattr(self, tab_attr, None))
+                if idx >= 0:
+                    self.tabs.setTabText(idx, t(key))
 
     def _open_install_folder(self):
         """Open the application installation folder in the system file browser."""

@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Dict, Any, Optional
 
 from .config_paths import (
+    CONFIG_FILE_NAME,
+    LEGACY_CONFIG_FILE_NAME,
     ensure_dir,
     get_config_dir,
     harden_file,
@@ -21,7 +23,7 @@ class SettingsManager:
     def __init__(self):
         """Initialize settings manager with the per-user config directory."""
         self.config_dir = self._get_config_directory()
-        self.config_file = self.config_dir / "yt-dlp-gui-config.json"
+        self.config_file = self.config_dir / CONFIG_FILE_NAME
         self._ensure_config_directory()
         self._migrate_legacy_config()
         self._default_settings = {
@@ -43,6 +45,7 @@ class SettingsManager:
             "use_experimental_branch": False,
             "last_output_template": "",
             "last_source": "youtube",
+            "last_tab": "library",
             # Soulseek (slskd sidecar)
             "soulseek_username": "",
             "soulseek_password": "",
@@ -71,9 +74,17 @@ class SettingsManager:
             print(f"Warning: Could not create config directory {self.config_dir}: {e}")
 
     def _migrate_legacy_config(self):
-        """Move settings from the former project-root location, once."""
+        """Rename the legacy per-user config, then import the project-root one."""
+        legacy_user = self.config_dir / LEGACY_CONFIG_FILE_NAME
+        if legacy_user.is_file() and not self.config_file.exists():
+            try:
+                os.replace(legacy_user, self.config_file)
+                harden_file(self.config_file)
+                print(f"[config] Renamed legacy configuration {legacy_user} -> {self.config_file}")
+            except OSError as exc:
+                print(f"[config] Could not rename legacy configuration: {exc}")
         project_root = Path(__file__).resolve().parent.parent.parent
-        legacy = project_root / "yt-dlp-gui-config.json"
+        legacy = project_root / LEGACY_CONFIG_FILE_NAME
         migrate_legacy_file(legacy, self.config_file)
     
     def load_settings(self) -> Dict[str, Any]:

@@ -2,8 +2,17 @@
 Refresh mixin — palette & translation updates for dynamically-created widgets.
 """
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
 
 from utils.i18n_utils import t
+from utils.theme_utils import (
+    primary_button_style,
+    primary_text_color,
+    danger_button_style,
+    disabled_button_style,
+    muted_icon,
+    themed_icon,
+)
 
 
 class RefreshMixin:
@@ -11,12 +20,21 @@ class RefreshMixin:
 
     def refresh_table_theme(self):
         """Force table widgets to pick up the new palette colours."""
-        for attr in ('info_table', '_normalize_table', '_skipped_table', '_files_table', '_files_meta', '_play_btn', '_lyrics_edit', '_elapsed_label', '_total_label', '_edit_reset_btn', '_edit_save_btn', '_edit_btn_bar', '_prevent_sleep_check', '_experimental_check', '_lyrics_search_btn', 'soulseek_results_table'):
+        app = QApplication.instance()
+        palette = app.palette() if app is not None else None
+        for attr in ('info_table', '_normalize_table', '_skipped_table', '_files_table', '_files_meta', '_play_btn', '_lyrics_edit', '_lyrics_label', '_elapsed_label', '_total_label', '_edit_reset_btn', '_edit_save_btn', '_edit_btn_bar', '_prevent_sleep_check', '_experimental_check', '_lyrics_search_btn', 'soulseek_results_table'):
             widget = getattr(self, attr, None)
             if widget is not None:
                 sheet = widget.styleSheet()
                 widget.setStyleSheet("")
                 widget.setStyleSheet(sheet)
+                if palette is not None:
+                    # QTextEdit/viewport-style widgets can keep a stale palette
+                    # after an application palette change until re-polished.
+                    widget.setPalette(palette)
+                    viewport = widget.viewport() if hasattr(widget, 'viewport') else None
+                    if viewport is not None:
+                        viewport.setPalette(palette)
                 widget.update()
         # Refresh play/pause icon for current theme
         if hasattr(self, '_play_btn') and self._play_btn is not None:
@@ -24,9 +42,26 @@ class RefreshMixin:
                 from PySide6.QtMultimedia import QMediaPlayer
                 is_playing = self._media_player.playbackState() == QMediaPlayer.PlayingState
                 self._update_play_icon(is_playing)
-        # Refresh search button icons for current theme
+        # Re-apply button styles that embed the per-theme accent colour
+        if hasattr(self, 'convert_button') and self.convert_button is not None:
+            self.convert_button.setStyleSheet(primary_button_style())
+            icon_name = "refresh" if getattr(self, '_new_download_mode', False) else "download"
+            self.convert_button.setIcon(themed_icon(icon_name, color=primary_text_color()))
+        if hasattr(self, 'stop_button') and self.stop_button is not None:
+            style = danger_button_style() if self.stop_button.isEnabled() else disabled_button_style()
+            self.stop_button.setStyleSheet(style)
+        # Refresh action icons for current theme
         if hasattr(self, '_update_search_icons'):
             self._update_search_icons()
+        for attr in ('_files_template_info_btn', 'template_info_btn',
+                     'normalize_info_btn', 'enrich_info_btn'):
+            btn = getattr(self, attr, None)
+            if btn is not None:
+                btn.setIcon(muted_icon("info"))
+        # Placeholder pixmaps are cached and must be re-tinted for the new palette
+        from views.files_tab.widgets import _ArtworkLabel
+        _ArtworkLabel._placeholder_pix = None
+        self._placeholder_icon_cache = None
         if hasattr(self, 'refresh_soulseek_highlights'):
             self.refresh_soulseek_highlights()
 

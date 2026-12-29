@@ -79,10 +79,8 @@ class EventHandlersMixin:
             self.stop_button.setEnabled(False)
             self.stop_button.setText(t("button.stopping"))
             self.stop_button.setIcon(QIcon())
-            self.stop_button.setStyleSheet("""
-                QPushButton { background-color: #666666; color: white; border: none;
-                border-radius: 4px; padding: 8px 16px; }
-            """)
+            from utils.theme_utils import disabled_button_style
+            self.stop_button.setStyleSheet(disabled_button_style())
         if self.on_stop_callback:
             self.on_stop_callback()
 
