@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 import soulseek.daemon as daemon_module
+from utils import slskd_utils, startup_utils
 
 
 class SlskdDaemonConfigTests(unittest.TestCase):
@@ -57,6 +58,44 @@ class SlskdDaemonConfigTests(unittest.TestCase):
     def test_platform_fragment_is_supported(self):
         fragment = daemon_module._platform_fragment()
         self.assertTrue(any(fragment.endswith(arch) for arch in ("x64", "arm64", "arm")))
+
+    def _fake_binary(self, version):
+        path = slskd_utils.binary_path(version, data_dir=self.data_dir)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"fake")
+        return path
+
+    def test_startup_check_detects_missing_outdated_and_installed(self):
+        original = slskd_utils.get_data_dir
+        slskd_utils.get_data_dir = lambda: self.data_dir
+        try:
+            missing = startup_utils.check_slskd()
+            self.assertFalse(missing.ok)
+            self.assertEqual(missing.status, "missing")
+
+            self._fake_binary("0.25.0")
+            outdated = startup_utils.check_slskd()
+            self.assertFalse(outdated.ok)
+            self.assertEqual(outdated.status, "outdated")
+            self.assertEqual(outdated.version, "0.25.0")
+
+            self._fake_binary(slskd_utils.PINNED_VERSION)
+            installed = startup_utils.check_slskd()
+            self.assertTrue(installed.ok)
+            self.assertEqual(installed.status, "installed")
+            self.assertEqual(installed.version, slskd_utils.PINNED_VERSION)
+        finally:
+            slskd_utils.get_data_dir = original
+
+    def test_startup_checks_include_slskd(self):
+        original = slskd_utils.get_data_dir
+        slskd_utils.get_data_dir = lambda: self.data_dir
+        try:
+            report = startup_utils.run_all_checks()
+            names = [component.name for component in report.components]
+            self.assertIn("slskd", names)
+        finally:
+            slskd_utils.get_data_dir = original
 
 
 if __name__ == "__main__":

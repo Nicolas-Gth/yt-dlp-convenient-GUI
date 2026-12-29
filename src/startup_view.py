@@ -27,14 +27,14 @@ from utils.settings_utils import settings_manager
 class _CheckWorker(QThread):
     """Runs startup checks in a background thread."""
     progress = Signal(str)
-    step_done = Signal(str, bool)
+    step_done = Signal(str, bool, str)
     finished_signal = Signal(object)
 
     def run(self):
         self.progress.emit(t("startup.checking_deps"))
         report = startup_utils.run_all_checks()
         for comp in report.components:
-            self.step_done.emit(comp.name, comp.ok)
+            self.step_done.emit(comp.name, comp.ok, comp.status)
         self.finished_signal.emit(report)
 
 
@@ -64,6 +64,12 @@ class _InstallWorker(QThread):
                     ok = startup_utils.install_deno(on_progress=lambda msg: self.progress.emit(msg))
                 elif name == "yt-dlp":
                     ok = startup_utils.install_requirements(on_progress=lambda msg: self.progress.emit(msg))
+                elif name == "slskd":
+                    ok = startup_utils.install_slskd(
+                        on_progress=lambda msg: self.progress.emit(msg),
+                        on_percent=lambda pct: self.percent.emit(pct),
+                        on_status=lambda status, _n=name: self.comp_status.emit(_n, status),
+                    )
                 else:
                     ok = False
             except Exception as exc:
@@ -135,7 +141,7 @@ class StartupDialog(QDialog):
 
         self._remote_branch: str = ""
         self._current_step = 0
-        self._total_steps = 5
+        self._total_steps = 6
         self._pending_update = False
         self._ytdlp_update_started = False
 
@@ -157,8 +163,10 @@ class StartupDialog(QDialog):
 
         self._comp_names: dict[str, QLabel] = {}
         self._comp_statuses: dict[str, QLabel] = {}
-        _DISPLAY_NAMES = {"ffmpeg": "FFmpeg", "deno": "deno", "yt-dlp": "yt-dlp"}
-        for row, name in enumerate(("ffmpeg", "deno", "yt-dlp")):
+        _DISPLAY_NAMES = {
+            "ffmpeg": "FFmpeg", "deno": "deno", "yt-dlp": "yt-dlp", "slskd": "slskd",
+        }
+        for row, name in enumerate(("ffmpeg", "deno", "yt-dlp", "slskd")):
             name_lbl = QLabel(_DISPLAY_NAMES.get(name, name))
             name_font = QFont()
             name_font.setPointSize(10)
@@ -218,8 +226,8 @@ class StartupDialog(QDialog):
         self._current_step = min(self._current_step + 1, self._total_steps)
         self._progress.setValue(self._current_step)
 
-    def _on_step_done(self, name: str, ok: bool):
-        self._set_comp_status(name, "installed" if ok else "missing")
+    def _on_step_done(self, name: str, ok: bool, status: str = ""):
+        self._set_comp_status(name, status or ("installed" if ok else "missing"))
         self._advance_progress()
 
     def _on_checks_done(self, report: startup_utils.StartupReport):

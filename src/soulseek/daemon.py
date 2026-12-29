@@ -10,31 +10,24 @@ they are never written to ``slskd.yml``.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
-import platform
 import secrets
 import shutil
 import signal
 import socket
 import subprocess
 import sys
-import tempfile
 import time
-import urllib.request
-import zipfile
 from pathlib import Path
 from typing import Callable, Dict, Optional
 
+from utils import slskd_utils
 from utils.config_paths import ensure_dir, get_data_dir, harden_file
 from utils.i18n_utils import t
+from utils.slskd_utils import PINNED_VERSION as _PINNED_VERSION
 
 from .client import SlskdClient, SlskdError
-
-_PINNED_VERSION = "0.26.2"
-_RELEASES_URL = "https://api.github.com/repos/slskd/slskd/releases/tags/{version}"
-_PINNED_URL = "https://github.com/slskd/slskd/releases/download/{version}/{asset}"
 
 
 class SoulseekCredentialsMissing(RuntimeError):
@@ -46,117 +39,20 @@ class SlskdUnavailable(RuntimeError):
 
 
 def _platform_fragment() -> str:
-    system = platform.system().lower()
-    machine = platform.machine().lower()
-
-    if machine in ("x86_64", "amd64", "x64"):
-        arch = "x64"
-    elif machine in ("aarch64", "arm64"):
-        arch = "arm64"
-    elif machine.startswith("arm"):
-        arch = "arm"
-    else:
-        raise SlskdUnavailable(f"Unsupported CPU architecture: {machine}")
-
-    if system == "windows":
-        return f"win-{arch}"
-    if system == "darwin":
-        return f"osx-{arch}"
-    musl = os.path.exists("/etc/alpine-release")
-    prefix = "linux-musl" if musl else "linux"
-    return f"{prefix}-{arch}"
-
-
-def _http_json(url: str, timeout: float = 15.0) -> dict:
-    request = urllib.request.Request(url, headers={
-        "Accept": "application/vnd.github+json",
-        "User-Agent": "yt-dlp-convenient-GUI",
-    })
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
-
-
-def _find_binary(root: Path) -> Optional[Path]:
-    name = "slskd.exe" if sys.platform == "win32" else "slskd"
-    for candidate in root.rglob(name):
-        if candidate.is_file():
-            return candidate
-    return None
+    try:
+        return slskd_utils.platform_fragment()
+    except slskd_utils.SlskdBinaryError as exc:
+        raise SlskdUnavailable(str(exc)) from exc
 
 
 def _download_release(progress_cb: Optional[Callable[[int, int], None]] = None) -> Path:
     """Download and extract slskd, returning the executable path."""
-    fragment = _platform_fragment()
-    version = _PINNED_VERSION
-    asset = None
-    digest = ""
-
     try:
-        release = _http_json(_RELEASES_URL.format(version=version))
-        version = (release.get("tag_name") or version).lstrip("v")
-        for candidate in release.get("assets") or []:
-            name = candidate.get("name", "")
-            if name.endswith(".zip") and fragment in name:
-                asset = candidate
-                digest = candidate.get("digest") or ""
-                break
-    except Exception as exc:
-        print(f"[slskd] Could not query GitHub releases: {exc}")
-
-    if asset is None:
-        asset_name = f"slskd-{version}-{fragment}.zip"
-        url = _PINNED_URL.format(version=version, asset=asset_name)
-        expected_digest = ""
-    else:
-        asset_name = asset["name"]
-        url = asset["browser_download_url"]
-        expected_digest = digest.replace("sha256:", "").lower()
-
-    bin_dir = ensure_dir(get_data_dir() / "bin" / f"slskd-{version}")
-    target_name = "slskd.exe" if sys.platform == "win32" else "slskd"
-    target = bin_dir / target_name
-    if target.is_file():
-        return target
-
-    print(f"[slskd] Downloading {asset_name}…")
-    fd, tmp_path = tempfile.mkstemp(prefix="slskd-", suffix=".zip", dir=str(bin_dir))
-    os.close(fd)
-    total = 0
-    received = 0
-    try:
-        request = urllib.request.Request(url, headers={"User-Agent": "yt-dlp-convenient-GUI"})
-        with urllib.request.urlopen(request, timeout=30) as response, open(tmp_path, "wb") as handle:
-            total = int(response.headers.get("Content-Length") or 0)
-            hasher = hashlib.sha256()
-            while True:
-                chunk = response.read(1024 * 256)
-                if not chunk:
-                    break
-                handle.write(chunk)
-                hasher.update(chunk)
-                received += len(chunk)
-                if progress_cb:
-                    progress_cb(received, total)
-
-        if expected_digest and hasher.hexdigest() != expected_digest:
-            raise SlskdUnavailable("slskd download failed checksum verification")
-
-        with zipfile.ZipFile(tmp_path) as archive:
-            archive.extractall(bin_dir)
-
-        found = _find_binary(bin_dir)
-        if found is None:
-            raise SlskdUnavailable("slskd executable not found in the downloaded archive")
-        if found != target:
-            shutil.move(str(found), str(target))
-        if os.name == "posix":
-            os.chmod(target, 0o755)
-        return target
-    finally:
-        try:
-            os.remove(tmp_path)
-        except OSError:
-            pass
+        return slskd_utils.download_release(
+            progress_cb=progress_cb, data_dir=get_data_dir()
+        )
+    except slskd_utils.SlskdBinaryError as exc:
+        raise SlskdUnavailable(str(exc)) from exc
 
 
 def _free_port() -> int:
