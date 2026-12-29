@@ -3,22 +3,21 @@ from typing import List
 from PySide6.QtCore import QEvent, QModelIndex, Qt, Signal
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QGroupBox, QHBoxLayout, QHeaderView,
-    QMessageBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView, QCheckBox, QGroupBox, QHBoxLayout,
+    QMessageBox, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from utils.i18n_utils import t, plural_suffix
-from utils.settings_utils import settings_manager
 
 from soulseek.models import SoulseekFile, is_audio
 from soulseek.search import normalize_text
-from ..common.table_style import apply_table_style
+from ..common.table_widgets import AppTableWidget
 from ..progress_tab.widgets import TextProgressBar
 
 _MAX_DISPLAYED_RESULTS = 500
 
 
-class _SoulseekResultsTable(QTableWidget):
+class _SoulseekResultsTable(AppTableWidget):
     """Table that tracks hover, click and drag interactions by row."""
 
     hoverRowChanged = Signal(int)
@@ -26,8 +25,16 @@ class _SoulseekResultsTable(QTableWidget):
     rowDragged = Signal(int)             # row currently under the cursor
     dragFinished = Signal()
 
-    def __init__(self, rows: int, columns: int, parent=None):
-        super().__init__(rows, columns, parent)
+    def __init__(self, parent=None):
+        super().__init__(
+            0, 9, parent,
+            settings_key="soulseek_table_column_widths",
+            default_widths=(28, 130, 150, 130, 70, 85, 75, 70, 110),
+            fixed_widths={0: 28},
+            minimum_width=60,
+            stretch_last=True,
+            copyable=False,
+        )
         self._hover_row = -1
         self._last_click_modifiers = Qt.NoModifier
         self._dragging = False
@@ -146,7 +153,7 @@ class SoulseekResultsMixin:
         self.soulseek_progress.hide()
         group_layout.addWidget(self.soulseek_progress)
 
-        self.soulseek_results_table = _SoulseekResultsTable(0, 9)
+        self.soulseek_results_table = _SoulseekResultsTable()
         self.soulseek_results_table.setHorizontalHeaderLabels([
             "",
             t("soulseek.column.artist"),
@@ -158,34 +165,15 @@ class SoulseekResultsMixin:
             t("soulseek.column.duration"),
             t("soulseek.column.peer"),
         ])
-        self.soulseek_results_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.soulseek_results_table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.soulseek_results_table.setSelectionMode(QAbstractItemView.NoSelection)
         self.soulseek_results_table.setFocusPolicy(Qt.NoFocus)
-        self.soulseek_results_table.verticalHeader().setVisible(False)
         self.soulseek_results_table.verticalHeader().setDefaultSectionSize(24)
-        apply_table_style(self.soulseek_results_table, min_section_size=24)
-        header = self.soulseek_results_table.horizontalHeader()
-        for column in range(9):
-            header.setSectionResizeMode(column, QHeaderView.Interactive)
-        # The checkbox column is fixed: it must never be resized.
-        header.setSectionResizeMode(0, QHeaderView.Fixed)
-        header.setStretchLastSection(True)
-        header.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        header.setSortIndicatorShown(False)
-        header.setSectionsClickable(True)
         self.soulseek_results_table.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.soulseek_results_table.setSortingEnabled(False)
-
-        header.resizeSection(0, 28)
-        default_widths = [130, 150, 130, 70, 85, 75, 70, 110]
-        for column, width in enumerate(default_widths, start=1):
-            header.resizeSection(column, width)
-
-        self._soulseek_restoring_widths = False
-        self._soulseek_columns_ready = True
-        self._restore_soulseek_column_widths()
-        header.sectionResized.connect(self._on_soulseek_section_resized)
+        self.soulseek_results_table.restore_column_widths()
+        header = self.soulseek_results_table.horizontalHeader()
+        header.setSectionsClickable(True)
 
         group_layout.addWidget(self.soulseek_results_table, 1)
 
@@ -211,38 +199,6 @@ class SoulseekResultsMixin:
         self.soulseek_results_table.rowDragged.connect(self._on_results_row_dragged)
         self.soulseek_results_table.dragFinished.connect(self._on_results_drag_finished)
         header.sectionClicked.connect(self._on_results_header_clicked)
-
-    # ------------------------------------------------------------------
-    # Column widths
-    # ------------------------------------------------------------------
-
-    def _restore_soulseek_column_widths(self):
-        widths = settings_manager.get_setting("soulseek_table_column_widths")
-        if not widths or len(widths) != self.soulseek_results_table.columnCount():
-            return
-        header = self.soulseek_results_table.horizontalHeader()
-        self._soulseek_restoring_widths = True
-        header.resizeSection(0, 28)
-        for column, width in enumerate(widths):
-            if column == 0:
-                continue
-            header.resizeSection(column, max(int(width), 60))
-        self._soulseek_restoring_widths = False
-
-    def _on_soulseek_section_resized(self, logical_index, old_size, new_size):
-        if self._soulseek_restoring_widths or not self._soulseek_columns_ready:
-            return
-        if logical_index == 0:
-            return
-        header = self.soulseek_results_table.horizontalHeader()
-        minimum = 60
-        if new_size < minimum:
-            self._soulseek_restoring_widths = True
-            header.resizeSection(logical_index, minimum)
-            self._soulseek_restoring_widths = False
-            return
-        widths = [header.sectionSize(i) for i in range(header.count())]
-        settings_manager.set_setting("soulseek_table_column_widths", widths)
 
     # ------------------------------------------------------------------
     # Visibility
