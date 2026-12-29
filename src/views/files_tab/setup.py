@@ -317,9 +317,10 @@ class FilesSetupMixin:
         self._files_meta.setShowGrid(False)
         self._files_meta.setFrameShape(QFrame.NoFrame)
         self._files_meta.setStyleSheet(
-            "QTableWidget { border: none; background: transparent; }"
+            "QTableWidget { border: none; }"
             "QTableWidget::item { padding: 2px 4px; }"
         )
+        self._files_meta.viewport().setStyleSheet("background: transparent;")
         self._edited = False
         mhdr = self._files_meta.horizontalHeader()
         mhdr.setSectionResizeMode(0, QHeaderView.ResizeToContents)
@@ -358,7 +359,8 @@ class FilesSetupMixin:
         self._lyrics_edit.setAcceptRichText(False)
         self._lyrics_edit.setPlaceholderText(t("files.no_lyrics"))
         self._lyrics_edit.textChanged.connect(self._on_lyrics_changed)
-        self._lyrics_edit.setStyleSheet("QTextEdit { border: none; background: transparent; }")
+        self._lyrics_edit.setStyleSheet("QTextEdit { border: none; }")
+        self._lyrics_edit.viewport().setStyleSheet("background: transparent;")
         self._lyrics_edit.hide()
         lbl.addWidget(self._lyrics_edit)
         self._meta_splitter.addWidget(lyrics_bottom)
