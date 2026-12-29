@@ -53,7 +53,7 @@ class RefreshMixin:
         # Refresh action icons for current theme
         if hasattr(self, '_update_search_icons'):
             self._update_search_icons()
-        for attr in ('_files_template_info_btn', 'template_info_btn',
+        for attr in ('template_info_btn',
                      'normalize_info_btn', 'enrich_info_btn'):
             btn = getattr(self, attr, None)
             if btn is not None:

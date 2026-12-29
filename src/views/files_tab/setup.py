@@ -4,7 +4,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QHBoxLayout, QWidget, QTableWidget, QTableWidgetItem,
     QHeaderView, QAbstractItemView, QFrame, QSplitter, QLabel,
     QSizePolicy, QGroupBox, QPushButton, QSlider, QTextEdit,
-    QLineEdit, QComboBox, QMessageBox, QCheckBox, QMenu, QStackedWidget
+    QLineEdit, QCheckBox, QMenu, QStackedWidget
 )
 from PySide6.QtCore import Qt, QFileSystemWatcher, QSize
 from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
@@ -12,7 +12,7 @@ from PySide6.QtMultimediaWidgets import QVideoWidget
 
 from utils.i18n_utils import t
 from utils.settings_utils import settings_manager
-from utils.theme_utils import muted_icon, themed_icon
+from utils.theme_utils import themed_icon
 
 from .widgets import _ArtworkLabel, _SeekSlider, _ArtworkWrapper, _ArtworkEditable
 from ..common.splitter_state import PersistedSplitter
@@ -69,7 +69,27 @@ class FilesSetupMixin:
         left_layout.setContentsMargins(8, 8, 4, 8)
         left_layout.setSpacing(0)
 
-        # ── Operations group (batch + structure) ──
+        # ── Download folder selector (linked with the download tab) ──
+        path_group = QGroupBox(t("files.selected_folder"))
+        self._files_path_box = path_group
+        path_box_layout = QVBoxLayout(path_group)
+        path_box_layout.setContentsMargins(5, 10, 5, 10)
+        path_box_layout.setSpacing(0)
+
+        path_row = QHBoxLayout()
+        path_row.setContentsMargins(0, 0, 0, 0)
+        self._files_path_entry = QLineEdit()
+        self._files_path_entry.setReadOnly(True)
+        self._files_path_entry.setCursor(Qt.PointingHandCursor)
+        self._files_path_entry.setText(self.path_entry.text())
+        if not self._files_path_entry.text():
+            self._files_path_entry.setPlaceholderText(t("path.placeholder"))
+        self._files_path_entry.mousePressEvent = lambda e: self._on_browse_click()
+        path_row.addWidget(self._files_path_entry, 1)
+        path_box_layout.addLayout(path_row)
+        left_layout.addWidget(path_group)
+
+        # ── Operations group ──
         operations_group = QGroupBox(t("files.operations_title"))
         self._files_operations_group = operations_group
         operations_layout = QVBoxLayout(operations_group)
@@ -100,67 +120,15 @@ class FilesSetupMixin:
         self._files_remove_empty_btn.clicked.connect(self._on_remove_empty_folders)
         batch_row.addWidget(self._files_remove_empty_btn)
 
+        self._files_restructure_folder_btn = QPushButton(t("files.restructure_folder"))
+        self._files_restructure_folder_btn.setCursor(Qt.PointingHandCursor)
+        self._files_restructure_folder_btn.setIcon(themed_icon("rename"))
+        self._files_restructure_folder_btn.setIconSize(QSize(16, 16))
+        self._files_restructure_folder_btn.clicked.connect(self._on_restructure_folder)
+        batch_row.addWidget(self._files_restructure_folder_btn)
+
         batch_row.addStretch()
         operations_layout.addLayout(batch_row)
-
-        # ── Structure group (inside operations group) ──
-        structure_group = QGroupBox(t("files.structure_title"))
-        self._files_structure_group = structure_group
-        structure_layout = QVBoxLayout(structure_group)
-        structure_layout.setContentsMargins(5, 10, 5, 8)
-        structure_layout.setSpacing(6)
-
-        structure_row = QHBoxLayout()
-        structure_row.setSpacing(6)
-
-        default_template = settings_manager.get_setting("last_output_template", "")
-        self._files_template_entry = QLineEdit(default_template or "{artist} - {title}")
-        self._files_template_entry.setPlaceholderText(t("format.template_placeholder"))
-
-        self._files_template_presets = QComboBox()
-        self._files_template_presets.setCursor(Qt.PointingHandCursor)
-        _TEMPLATE_PRESETS = [
-            ("{artist} - {title}",          "format.template_preset_default"),
-            ("{Y}-{m}-{d} - {artist} - {title}", "format.template_preset_date_artist"),
-            ("{Y}{m}{d}_{H}{M}{S}_{title}", "format.template_preset_date_time"),
-            ("{tracknumber} - {artist} - {title}", "format.template_preset_track_artist"),
-            ("{artist}/{album}/{artist} - {title}", "format.template_preset_artist_album"),
-            ("{artist}/{album}/{tracknumber} - {title}", "format.template_preset_album_track"),
-            ("{title}",                      "format.template_preset_simple"),
-        ]
-        for template_val, label_key in _TEMPLATE_PRESETS:
-            self._files_template_presets.addItem(t(label_key), template_val)
-        self._files_template_presets.addItem(t("format.template_preset_custom"), None)
-        self._files_template_presets.currentIndexChanged.connect(self._on_files_template_preset_changed)
-
-        if default_template:
-            for i in range(self._files_template_presets.count()):
-                if self._files_template_presets.itemData(i) == default_template:
-                    self._files_template_presets.blockSignals(True)
-                    self._files_template_presets.setCurrentIndex(i)
-                    self._files_template_presets.blockSignals(False)
-                    break
-
-        self._files_template_info_btn = QPushButton()
-        self._files_template_info_btn.setIcon(muted_icon("info"))
-        self._files_template_info_btn.setIconSize(QSize(14, 14))
-        self._files_template_info_btn.setFlat(True)
-        self._files_template_info_btn.setCursor(Qt.PointingHandCursor)
-        self._files_template_info_btn.setFixedSize(20, 20)
-        self._files_template_info_btn.clicked.connect(
-            lambda: QMessageBox.information(self, t("format.template_info_title"), t("format.template_info_text"))
-        )
-
-        self._files_apply_format_btn = QPushButton(t("files.apply_format"))
-        self._files_apply_format_btn.setCursor(Qt.PointingHandCursor)
-        self._files_apply_format_btn.clicked.connect(self._on_apply_format_clicked)
-
-        structure_row.addWidget(self._files_template_entry, 1)
-        structure_row.addWidget(self._files_template_presets)
-        structure_row.addWidget(self._files_template_info_btn)
-        structure_row.addWidget(self._files_apply_format_btn)
-        structure_layout.addLayout(structure_row)
-        operations_layout.addWidget(structure_group)
         left_layout.addWidget(operations_group)
 
         files_group = QGroupBox("")
@@ -231,7 +199,14 @@ class FilesSetupMixin:
             _h_scroll.setValue(h)
         self._files_table.scrollTo = _no_h_scroll
         self._apply_column_visibility()
-        files_layout.addWidget(self._files_table, 1)
+
+        self._files_stack = QStackedWidget()
+        self._files_loading_label = QLabel(t("files.loading"))
+        self._files_loading_label.setAlignment(Qt.AlignCenter)
+        self._files_loading_label.setStyleSheet("QLabel { color: palette(dark); }")
+        self._files_stack.addWidget(self._files_loading_label)
+        self._files_stack.addWidget(self._files_table)
+        files_layout.addWidget(self._files_stack, 1)
         left_layout.addWidget(files_group, 1)
         splitter.addWidget(left)
 
@@ -410,7 +385,19 @@ class FilesSetupMixin:
         self._file_watcher.directoryChanged.connect(self._on_watcher_changed)
         self._file_watcher.fileChanged.connect(self._on_watcher_changed)
         self.path_entry.textChanged.connect(self._on_download_path_changed)
+        self.path_entry.textChanged.connect(self._sync_files_path_entry)
+        self._files_path_entry.textChanged.connect(self._sync_download_path_entry)
         self._update_files_group_title()
+
+    def _sync_files_path_entry(self, text):
+        """Keep the library folder selector in sync with the download tab."""
+        if self._files_path_entry.text() != text:
+            self._files_path_entry.setText(text)
+
+    def _sync_download_path_entry(self, text):
+        """Keep the download tab folder selector in sync with the library."""
+        if self.path_entry.text() != text:
+            self.path_entry.setText(text)
 
     def _restore_files_splitter_position(self):
         if getattr(self, '_files_splitter_restored', False):
@@ -429,6 +416,7 @@ class FilesSetupMixin:
             ('_files_refresh_btn', 'refresh'),
             ('_files_normalize_btn', 'normalize'),
             ('_files_remove_empty_btn', 'delete'),
+            ('_files_restructure_folder_btn', 'rename'),
         ):
             btn = getattr(self, attr, None)
             if btn is not None:

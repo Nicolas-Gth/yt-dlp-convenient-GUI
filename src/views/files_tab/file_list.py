@@ -59,13 +59,18 @@ class FilesListMixin:
     def refresh_files_list(self):
         """Scan the output directory recursively in a background thread."""
         directory = self.path_entry.text().strip()
+        previous_directory = getattr(self, '_files_last_directory', None)
+        directory_changed = previous_directory != directory
         self._files_last_directory = directory
         self._files_pending_refresh = False
         self._files_list_loaded = True
 
         # If nobody pre-set the file to restore (editor, tab switch…),
-        # fall back to the table's current selection.
-        if not getattr(self, '_files_saved_selection', None):
+        # fall back to the table's current selection. Never carry a selection
+        # over when switching to a different folder.
+        if directory_changed:
+            self._files_saved_selection = None
+        elif not getattr(self, '_files_saved_selection', None):
             rows = set(idx.row() for idx in self._files_table.selectedIndexes())
             if rows:
                 item = self._files_table.item(min(rows), 0)
@@ -83,6 +88,8 @@ class FilesListMixin:
 
         if not directory or not os.path.isdir(directory):
             self._files_table.setRowCount(0)
+            self._files_table.setEnabled(True)
+            self._files_stack.setCurrentWidget(self._files_table)
             self._show_file_detail(None)
             self._update_files_group_title()
             return
@@ -99,18 +106,16 @@ class FilesListMixin:
         self._scanner = FileScanner(directory, self)
         self._scanner.results_ready.connect(self._on_scanner_finished)
 
-        # Only show loading state on first visit (empty table).
-        # On subsequent refreshes keep the existing rows visible to avoid
-        # flicker, selection loss and music interruption.
+        # Show the centered loading page on first visit or when switching to
+        # another folder. On subsequent refreshes of the same folder keep
+        # existing rows visible to avoid flicker, selection loss and music
+        # interruption.
         self._files_table.setSortingEnabled(False)
-        if self._files_table.rowCount() == 0:
-            self._files_table.setRowCount(1)
-            loading = QTableWidgetItem(t("files.loading"))
-            loading.setFlags(Qt.ItemIsEnabled)
-            self._files_table.setItem(0, 0, loading)
-            for c in range(1, self._files_table.columnCount()):
-                self._files_table.setItem(0, c, QTableWidgetItem(""))
-            self._files_table.setEnabled(False)
+        if directory_changed or self._files_table.rowCount() == 0:
+            self._files_table.setRowCount(0)
+            self._files_stack.setCurrentWidget(self._files_loading_label)
+        else:
+            self._files_stack.setCurrentWidget(self._files_table)
 
         self._scanner.start()
 
@@ -266,6 +271,7 @@ class FilesListMixin:
             if current_search:
                 self._on_files_search_changed(current_search)
 
+        self._files_stack.setCurrentWidget(self._files_table)
         self._update_files_group_title()
 
     def _update_files_group_title(self):
@@ -443,24 +449,14 @@ class FilesListMixin:
                     empty.add(path)
         return sorted(empty, key=lambda p: p.count(os.sep), reverse=True)
 
-    def _restructure_selected_files(self, rows):
-        """Open a template dialog and restructure the selected files."""
+    def _prompt_restructure_template(self, filepaths=None):
+        """Open the template dialog and return the chosen template (or None)."""
         from PySide6.QtWidgets import (
             QDialog, QVBoxLayout, QHBoxLayout, QLineEdit, QComboBox, QPushButton, QLabel
         )
         from PySide6.QtCore import QSize
         from utils.settings_utils import settings_manager
         from utils.theme_utils import muted_icon
-
-        filepaths = []
-        for r in rows:
-            item = self._files_table.item(r, 0)
-            if item:
-                fp = item.data(Qt.UserRole)
-                if fp and os.path.isfile(fp):
-                    filepaths.append(fp)
-        if not filepaths:
-            return
 
         _TEMPLATE_PRESETS = [
             ("{artist} - {title}", "format.template_preset_default"),
@@ -473,7 +469,9 @@ class FilesListMixin:
         ]
 
         dlg = QDialog(self)
-        dlg.setWindowTitle(t("files.restructure_title"))
+        dlg.setWindowTitle(
+            t("files.restructure_title") if filepaths else t("files.restructure_folder")
+        )
         dlg.setMinimumWidth(620)
         layout = QVBoxLayout(dlg)
         layout.setSpacing(8)
@@ -512,15 +510,20 @@ class FilesListMixin:
 
         layout.addLayout(template_row)
 
-        # Selected files list (max 5, then summary)
-        MAX_VISIBLE = 5
-        remaining = len(filepaths) - MAX_VISIBLE
-        names = [os.path.basename(fp) for fp in filepaths[:MAX_VISIBLE]]
-        if remaining > 0:
-            names.append(t("files.restructure_more_selected").format(n=remaining))
-        files_label = QLabel("\n".join(f"  • {n}" for n in names))
-        files_label.setWordWrap(True)
-        layout.addWidget(files_label)
+        hint_label = QLabel(t("files.restructure_hint"))
+        hint_label.setWordWrap(True)
+        layout.addWidget(hint_label)
+
+        if filepaths:
+            # Selected files list (max 5, then summary)
+            MAX_VISIBLE = 5
+            remaining = len(filepaths) - MAX_VISIBLE
+            names = [os.path.basename(fp) for fp in filepaths[:MAX_VISIBLE]]
+            if remaining > 0:
+                names.append(t("files.restructure_more_selected").format(n=remaining))
+            files_label = QLabel("\n".join(f"  • {n}" for n in names))
+            files_label.setWordWrap(True)
+            layout.addWidget(files_label)
 
         # OK / Cancel
         btn_row = QHBoxLayout()
@@ -547,12 +550,56 @@ class FilesListMixin:
             dlg.keyPressEvent_orig(event)
         dlg.keyPressEvent = _key_handler
 
+        dlg.ensurePolished()
+        dlg.layout().activate()
+        dlg.adjustSize()
+        fixed_height = max(
+            dlg.sizeHint().height(),
+            dlg.minimumSizeHint().height(),
+            dlg.layout().minimumSize().height(),
+        )
+        dlg.setFixedHeight(fixed_height)
+
+        # Some window managers still allow a brief vertical drag before
+        # applying the fixed-height constraint; snap back immediately.
+        def _resize_event(event):
+            QDialog.resizeEvent(dlg, event)
+            if dlg.height() != fixed_height:
+                dlg.resize(dlg.width(), fixed_height)
+        dlg.resizeEvent = _resize_event
+
         if dlg.exec() != QDialog.Accepted:
-            return
+            return None
         template = template_entry.text().strip()
         if not template:
-            return
+            return None
+        return template
 
+    def _restructure_selected_files(self, rows):
+        """Open a template dialog and restructure the selected files."""
+        filepaths = self._get_selected_filepaths(rows)
+        if not filepaths:
+            return
+        template = self._prompt_restructure_template(filepaths)
+        if not template:
+            return
+        settings_manager.set_setting("last_output_template", template)
+        self._reorganize_selected(filepaths, template)
+
+    def _on_restructure_folder(self):
+        """Open a template dialog and restructure all files in the folder."""
+        filepaths = []
+        for r in range(self._files_table.rowCount()):
+            item = self._files_table.item(r, 0)
+            if item:
+                fp = item.data(Qt.UserRole)
+                if fp and os.path.isfile(fp):
+                    filepaths.append(fp)
+        if not filepaths:
+            return
+        template = self._prompt_restructure_template()
+        if not template:
+            return
         settings_manager.set_setting("last_output_template", template)
         self._reorganize_selected(filepaths, template)
 
@@ -600,81 +647,6 @@ class FilesListMixin:
     _TEMPLATE_VAR_RE = re.compile(r'\{(\w+)\}')
     _FILENAME_ILLEGAL_RE = re.compile(r'[!?:#%&{}<>|*$@~/\\]')
     _DATE_TOKENS = ('Y', 'y', 'm', 'd', 'H', 'M', 'S', 'B', 'b')
-
-    def _on_files_template_preset_changed(self, index):
-        """Handle template preset dropdown change."""
-        if index < 0:
-            return
-        template_val = self._files_template_presets.itemData(index)
-        if template_val:
-            self._files_template_entry.blockSignals(True)
-            self._files_template_entry.setText(template_val)
-            self._files_template_entry.blockSignals(False)
-
-    def _on_apply_format_clicked(self):
-        """Show confirmation and reorganize files according to the template."""
-        template = self._files_template_entry.text().strip()
-        if not template:
-            return
-        reply = QMessageBox.question(
-            self,
-            t("files.confirm_reorganize_title"),
-            t("files.confirm_reorganize_text"),
-            QMessageBox.Yes | QMessageBox.No,
-            QMessageBox.No
-        )
-        if reply != QMessageBox.Yes:
-            return
-        settings_manager.set_setting("last_output_template", template)
-        self._reorganize_files(template)
-
-    def _reorganize_files(self, template: str):
-        """Move/rename all files in the table according to *template*."""
-        directory = self.path_entry.text().strip()
-        if not directory or not os.path.isdir(directory):
-            return
-        moved_from = set()
-        for r in range(self._files_table.rowCount()):
-            item = self._files_table.item(r, 0)
-            if not item:
-                continue
-            filepath = item.data(Qt.UserRole)
-            if not filepath or not os.path.isfile(filepath):
-                continue
-            new_relpath = self._resolve_file_template(filepath, template)
-            if not new_relpath:
-                continue
-            new_path = os.path.join(directory, new_relpath)
-            new_path = unicodedata.normalize('NFC', new_path)
-            # ensure extension is preserved
-            orig_ext = os.path.splitext(filepath)[1]
-            new_ext = os.path.splitext(new_path)[1]
-            if new_ext.lower() != orig_ext.lower():
-                new_path += orig_ext
-            if os.path.normpath(filepath) == os.path.normpath(new_path):
-                continue
-            # create target directories
-            target_dir = os.path.dirname(new_path)
-            if target_dir and not os.path.exists(target_dir):
-                os.makedirs(target_dir, exist_ok=True)
-            # avoid overwriting existing files
-            if os.path.exists(new_path):
-                base, ext = os.path.splitext(new_path)
-                counter = 1
-                while os.path.exists(new_path):
-                    new_path = f"{base} ({counter}){ext}"
-                    counter += 1
-            try:
-                shutil.move(filepath, new_path)
-                moved_from.add(os.path.dirname(filepath))
-            except Exception as e:
-                QMessageBox.warning(
-                    self._files_tab, t("files.reorganize_error"),
-                    t("files.reorganize_error_detail").format(src=filepath, dst=new_path, error=str(e))
-                )
-        self._remove_empty_dirs(directory, moved_from)
-        self._files_pending_refresh = True
-        self.refresh_files_list()
 
     def _reorganize_selected(self, filepaths: list, template: str):
         """Move/rename the given *filepaths* according to *template*."""

@@ -26,6 +26,8 @@ class EventHandlersMixin:
         self._widgets_locked = True
         for w in (self.url_entry, self.path_entry, self.quality_menu):
             w.setEnabled(False)
+        if hasattr(self, '_files_path_entry'):
+            self._files_path_entry.setEnabled(False)
         for w in (self.mp3_radio, self.mp4_radio, self.opus_radio,
                   self.no_playlist_radio, self.yes_playlist_radio,
                   self.normalize_check, self.enrich_check):
@@ -50,6 +52,8 @@ class EventHandlersMixin:
         self._widgets_locked = False
         for w in (self.url_entry, self.path_entry, self.quality_menu):
             w.setEnabled(True)
+        if hasattr(self, '_files_path_entry'):
+            self._files_path_entry.setEnabled(True)
         for w in (self.mp3_radio, self.mp4_radio, self.opus_radio,
                   self.no_playlist_radio, self.yes_playlist_radio,
                   self.normalize_check, self.enrich_check):

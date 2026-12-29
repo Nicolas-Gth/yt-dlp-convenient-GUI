@@ -166,6 +166,8 @@ class WindowMixin:
             self.url_entry.setPlaceholderText(t("url.placeholder"))
         if hasattr(self, 'path_entry') and not self.path_entry.text():
             self.path_entry.setPlaceholderText(t("path.placeholder"))
+        if hasattr(self, '_files_path_entry') and not self._files_path_entry.text():
+            self._files_path_entry.setPlaceholderText(t("path.placeholder"))
 
         # Source selector & Soulseek search
         if hasattr(self, 'source_box'):
@@ -184,6 +186,8 @@ class WindowMixin:
             self.settings_box.setTitle(t("settings.group_title"))
         if hasattr(self, 'path_box'):
             self.path_box.setTitle(t("path.group_title"))
+        if hasattr(self, '_files_path_box'):
+            self._files_path_box.setTitle(t("files.selected_folder"))
         if hasattr(self, 'progress_group'):
             self.progress_group.setTitle(t("progress.group_title"))
         if hasattr(self, 'format_box'):
