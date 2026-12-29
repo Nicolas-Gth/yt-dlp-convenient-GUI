@@ -21,7 +21,7 @@ class DownloadSetupMixin:
         self.create_format_selection()
         self.create_playlist_selection()
         self.create_options_selection()
-        self.settings_layout.addStretch()
+        self.settings_layout.addSpacing(2)
         self.create_convert_button()
         self.settings_layout.addStretch()
         self.create_disclaimer()
