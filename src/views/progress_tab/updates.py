@@ -1,13 +1,13 @@
 from io import BytesIO
 
 from PySide6.QtWidgets import QLabel
-from PySide6.QtGui import QIcon, QImage, QPainter, QPixmap
+from PySide6.QtGui import QImage, QPainter, QPalette, QPixmap
 from PySide6.QtCore import QSize, Qt
 
-from config import PLACEHOLDER_ICON_PATH
 from utils import load_thumbnail
 from utils.image_utils import load_thumbnail_data
 from utils.i18n_utils import t
+from utils.theme_utils import themed_pixmap
 from models import VideoInfo
 
 
@@ -45,7 +45,7 @@ class ProgressUpdatesMixin:
         if cached is not None:
             return cached
 
-        source = QIcon(PLACEHOLDER_ICON_PATH).pixmap(QSize(128, 128))
+        source = themed_pixmap("image-placeholder", 128, 128, role=QPalette.PlaceholderText)
         if source.isNull():
             return source
         image = source.toImage()

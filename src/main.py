@@ -38,11 +38,9 @@ def main():
 
     from PySide6.QtWidgets import QApplication
     from PySide6.QtCore import QCoreApplication
-    from PySide6.QtGui import QIcon
-    from config import ICON_PATH
     from utils.i18n_utils import init as i18n_init
     from utils.settings_utils import settings_manager
-    from utils.theme_utils import apply_theme
+    from utils.theme_utils import app_icon, apply_theme
     from startup_view import StartupDialog
 
     # Tell Qt our application name so it doesn't default to "pythonw.exe"
@@ -51,8 +49,7 @@ def main():
 
     app = QApplication.instance() or QApplication(sys.argv)
     app.setDesktopFileName('libretto')
-    if os.path.isfile(ICON_PATH):
-        app.setWindowIcon(QIcon(ICON_PATH))
+    app.setWindowIcon(app_icon())
 
     # Set the AppUserModelID AFTER QApplication is constructed because
     # Qt's Windows integration overwrites it with the executable name

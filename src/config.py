@@ -44,15 +44,6 @@ if os.name != 'nt':
 DEFAULT_FONT = ('Arial', 9)
 TITLE_FONT = ('Arial', 10, 'bold')
 
-# Colors
-COLORS = {
-    'background': "#333333",
-    'button_normal': "#238a45",
-    'button_active': "#449468",
-    'text_primary': 'white',
-    'text_secondary': 'white'
-}
-
 # Default values
 DEFAULT_BITRATES = ["Best", "Max 32Kbps", "Max 96Kbps", "Max 128Kbps", "Max 192Kbps", "Max 256Kbps", "Max 320Kbps"]
 DEFAULT_QUALITIES = ["Best", "Max 144p", "Max 360p", "Max 480p", "Max 720p", "Max 1080p", "Max 1440p", "Max 2160p"]
@@ -71,11 +62,6 @@ FILE_FORMATS = {
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 ICON_PATH = os.path.join(SCRIPT_DIR, '..', 'assets',
                          'libretto_icon.png' if sys.platform != 'win32' else 'icon.ico')
-DOWNLOAD_ICON_PATH = os.path.join(SCRIPT_DIR, '..', 'assets', 'ui', 'download-icon.svg')
-REFRESH_ICON_PATH = os.path.join(SCRIPT_DIR, '..', 'assets', 'ui', 'refresh-icon-light.svg')
-PLACEHOLDER_ICON_PATH = os.path.join(SCRIPT_DIR, '..', 'assets', 'ui', 'image-placeholder-icon.svg')
-STOP_ICON_PATH = os.path.join(SCRIPT_DIR, '..', 'assets', 'ui', 'stop-icon.svg')
-INFO_ICON_PATH = os.path.join(SCRIPT_DIR, '..', 'assets', 'ui', 'info-icon.svg')
 COOKIES_PATH = os.path.join(SCRIPT_DIR, '..', 'cookies.txt')
 COOKIES_DIR = os.path.dirname(COOKIES_PATH)
 

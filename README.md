@@ -124,3 +124,5 @@ Set-ExecutionPolicy -ExecutionPolicy Unrestricted -Scope CurrentUser
 
 ## License
 This project is licensed under the [GNU GPL v3](LICENSE).
+
+Interface icons are from [Lucide](https://lucide.dev) and licensed under the ISC License (see `assets/ui/LICENSE-lucide.txt`).

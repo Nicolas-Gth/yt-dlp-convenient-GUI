@@ -2,17 +2,15 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QHBoxLayout, QWidget, QTableWidget, QTableWidgetItem,
     QHeaderView, QAbstractItemView, QFrame, QSplitter, QLabel,
     QSizePolicy, QGroupBox, QPushButton, QSlider, QTextEdit,
-    QLineEdit, QComboBox, QMessageBox, QCheckBox, QMenu, QStackedWidget, QStyle
+    QLineEdit, QComboBox, QMessageBox, QCheckBox, QMenu, QStackedWidget
 )
-from PySide6.QtGui import QIcon
 from PySide6.QtCore import Qt, QFileSystemWatcher, QSize
 from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
 from PySide6.QtMultimediaWidgets import QVideoWidget
 
-from config import INFO_ICON_PATH
 from utils.i18n_utils import t
-from utils.theme_utils import is_dark_mode
 from utils.settings_utils import settings_manager
+from utils.theme_utils import muted_icon, themed_icon
 
 from .widgets import _ArtworkLabel, _SeekSlider, _ArtworkWrapper, _ArtworkEditable
 from ..common.splitter_state import PersistedSplitter
@@ -55,25 +53,21 @@ class FilesSetupMixin:
         batch_row.setSpacing(6)
         self._files_batch_btn = QPushButton(t("batch.button"))
         self._files_batch_btn.setCursor(Qt.PointingHandCursor)
-        batch_icon = "assets/ui/search-icon-light.svg" if is_dark_mode() else "assets/ui/search-icon-dark.svg"
-        self._files_batch_btn.setIcon(QIcon(batch_icon))
+        self._files_batch_btn.setIcon(themed_icon("search"))
         self._files_batch_btn.setIconSize(QSize(16, 16))
         self._files_batch_btn.clicked.connect(self._on_batch_identify)
         batch_row.addWidget(self._files_batch_btn)
 
         self._files_normalize_btn = QPushButton(t("files.normalize_volume"))
         self._files_normalize_btn.setCursor(Qt.PointingHandCursor)
-        normalize_icon = QIcon.fromTheme("audio-volume-high")
-        if normalize_icon.isNull():
-            normalize_icon = QIcon.fromTheme("multimedia-volume-control")
-        self._files_normalize_btn.setIcon(normalize_icon)
+        self._files_normalize_btn.setIcon(themed_icon("normalize"))
         self._files_normalize_btn.setIconSize(QSize(16, 16))
         self._files_normalize_btn.clicked.connect(self._on_normalize_files)
         batch_row.addWidget(self._files_normalize_btn)
 
         self._files_remove_empty_btn = QPushButton(t("files.remove_empty_folders"))
         self._files_remove_empty_btn.setCursor(Qt.PointingHandCursor)
-        self._files_remove_empty_btn.setIcon(self.style().standardIcon(QStyle.SP_TrashIcon))
+        self._files_remove_empty_btn.setIcon(themed_icon("delete"))
         self._files_remove_empty_btn.setIconSize(QSize(16, 16))
         self._files_remove_empty_btn.clicked.connect(self._on_remove_empty_folders)
         batch_row.addWidget(self._files_remove_empty_btn)
@@ -120,7 +114,7 @@ class FilesSetupMixin:
                     break
 
         self._files_template_info_btn = QPushButton()
-        self._files_template_info_btn.setIcon(QIcon(INFO_ICON_PATH))
+        self._files_template_info_btn.setIcon(muted_icon("info"))
         self._files_template_info_btn.setIconSize(QSize(14, 14))
         self._files_template_info_btn.setFlat(True)
         self._files_template_info_btn.setCursor(Qt.PointingHandCursor)
@@ -169,9 +163,7 @@ class FilesSetupMixin:
 
         self._files_refresh_btn = QPushButton(t("files.refresh"))
         self._files_refresh_btn.setCursor(Qt.PointingHandCursor)
-        self._files_refresh_btn.setIcon(QIcon(
-            "assets/ui/refresh-icon-light.svg" if is_dark_mode() else "assets/ui/refresh-icon-dark.svg"
-        ))
+        self._files_refresh_btn.setIcon(themed_icon("refresh"))
         self._files_refresh_btn.clicked.connect(self.refresh_files_list)
         search_row.addWidget(self._files_refresh_btn)
         files_layout.addLayout(search_row)
@@ -279,8 +271,7 @@ class FilesSetupMixin:
         ebl.setSpacing(6)
         self._identify_btn = QPushButton(t("button.identify"))
         self._identify_btn.setCursor(Qt.PointingHandCursor)
-        identify_icon = "assets/ui/search-icon-light.svg" if is_dark_mode() else "assets/ui/search-icon-dark.svg"
-        self._identify_btn.setIcon(QIcon(identify_icon))
+        self._identify_btn.setIcon(themed_icon("search"))
         self._identify_btn.setIconSize(QSize(16, 16))
         self._identify_btn.clicked.connect(self._on_identify_metadata)
         ebl.addWidget(self._identify_btn)
@@ -347,8 +338,7 @@ class FilesSetupMixin:
         lyrics_header.addStretch()
         self._lyrics_search_btn = QPushButton(t("lyrics.search"))
         self._lyrics_search_btn.setCursor(Qt.PointingHandCursor)
-        lyrics_search_icon = "assets/ui/search-icon-light.svg" if is_dark_mode() else "assets/ui/search-icon-dark.svg"
-        self._lyrics_search_btn.setIcon(QIcon(lyrics_search_icon))
+        self._lyrics_search_btn.setIcon(themed_icon("search"))
         self._lyrics_search_btn.setIconSize(QSize(16, 16))
         self._lyrics_search_btn.clicked.connect(self._on_search_lyrics)
         self._lyrics_search_btn.hide()
@@ -396,15 +386,18 @@ class FilesSetupMixin:
             state.restore()
 
     def _update_search_icons(self):
-        """Update search button icons (identify & lyrics & batch) based on current theme."""
-        icon = "assets/ui/search-icon-light.svg" if is_dark_mode() else "assets/ui/search-icon-dark.svg"
-        for attr in ('_identify_btn', '_lyrics_search_btn', '_files_batch_btn'):
+        """Update action button icons (search, refresh, normalize, delete) for the current theme."""
+        for attr, base_name in (
+            ('_identify_btn', 'search'),
+            ('_lyrics_search_btn', 'search'),
+            ('_files_batch_btn', 'search'),
+            ('_files_refresh_btn', 'refresh'),
+            ('_files_normalize_btn', 'normalize'),
+            ('_files_remove_empty_btn', 'delete'),
+        ):
             btn = getattr(self, attr, None)
             if btn is not None:
-                btn.setIcon(QIcon(icon))
-        refresh_icon = "assets/ui/refresh-icon-light.svg" if is_dark_mode() else "assets/ui/refresh-icon-dark.svg"
-        if hasattr(self, '_files_refresh_btn') and self._files_refresh_btn is not None:
-            self._files_refresh_btn.setIcon(QIcon(refresh_icon))
+                btn.setIcon(themed_icon(base_name))
 
     def _restore_column_widths(self):
         """Restore file table column widths from settings."""

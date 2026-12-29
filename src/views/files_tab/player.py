@@ -1,9 +1,8 @@
 from PySide6.QtCore import Qt, QUrl, QSize
-from PySide6.QtGui import QIcon
 from PySide6.QtMultimedia import QMediaPlayer
 
 from utils.i18n_utils import t
-from utils.theme_utils import is_dark_mode
+from utils.theme_utils import themed_icon
 
 
 class FilesPlayerMixin:
@@ -25,12 +24,7 @@ class FilesPlayerMixin:
 
     def _update_play_icon(self, is_playing: bool):
         """Update play/pause icon based on current state and theme."""
-        dark = is_dark_mode()
-        if is_playing:
-            icon_path = "assets/ui/pause-icon-light.svg" if dark else "assets/ui/pause-icon-dark.svg"
-        else:
-            icon_path = "assets/ui/play-icon-light.svg" if dark else "assets/ui/play-icon-dark.svg"
-        self._play_btn.setIcon(QIcon(icon_path))
+        self._play_btn.setIcon(themed_icon("pause" if is_playing else "play"))
         self._play_btn.setIconSize(QSize(16, 16))
 
     def _on_playback_state_changed(self, state):

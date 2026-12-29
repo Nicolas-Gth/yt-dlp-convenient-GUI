@@ -7,11 +7,11 @@ from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QMessageBox, QDialogButtonBox, QProgressBar
 )
-from PySide6.QtGui import QIcon
 from PySide6.QtCore import Qt, QSize
 
-from config import DEFAULT_NORMALIZE_TARGET, INFO_ICON_PATH
+from config import DEFAULT_NORMALIZE_TARGET
 from utils.i18n_utils import t
+from utils.theme_utils import muted_icon
 
 
 _SUPPORTED_ENCODERS = {
@@ -205,7 +205,7 @@ class NormalizeDialog(QDialog):
         input_layout.addWidget(self.target_entry)
 
         info_btn = QPushButton()
-        info_btn.setIcon(QIcon(INFO_ICON_PATH))
+        info_btn.setIcon(muted_icon("info"))
         info_btn.setIconSize(QSize(14, 14))
         info_btn.setFlat(True)
         info_btn.setCursor(Qt.PointingHandCursor)

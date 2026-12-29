@@ -217,6 +217,7 @@
   "menu.theme": "Thema",
   "menu.theme.dark": "Donker",
   "menu.theme.light": "Licht",
+  "menu.theme.paper": "Papier",
   "menu.theme.system": "Systeem",
   "metadata.group_title": "Metadata",
   "metadata.identify_success": "Metadata succesvol bijgewerkt.",

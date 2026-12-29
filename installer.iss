@@ -98,6 +98,7 @@ Source: "src\views\progress_tab\*.py"; DestDir: "{app}\src\views\progress_tab"; 
 Source: "assets\icon.ico";            DestDir: "{app}\assets"; Flags: ignoreversion
 Source: "assets\libretto_icon.png"; DestDir: "{app}\assets"; Flags: ignoreversion
 Source: "assets\ui\*.svg";            DestDir: "{app}\assets\ui"; Flags: ignoreversion
+Source: "assets\icons\hicolor\*";    DestDir: "{app}\assets\icons\hicolor"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 ; Locales
 Source: "locales\*.json";             DestDir: "{app}\locales"; Flags: ignoreversion

@@ -162,18 +162,20 @@ if [[ "$OSTYPE" == "darwin"* ]]; then
     # macOS: create a .app bundle in /Applications
     MACOS_APP="/Applications/Libretto.app"
     LEGACY_MACOS_APP="/Applications/yt-dlp Convenient GUI.app"
+    HICOLOR_ICON_DIR="${APP_DIR}/assets/icons/hicolor"
 else
     # Linux: .desktop entry + launcher script
     ICON_NAME="libretto"
-    ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
-    ICON_DEST="${ICON_DIR}/${ICON_NAME}.png"
+    ICON_DIR="$HOME/.local/share/icons/hicolor"
+    ICON_DEST="${ICON_DIR}/256x256/apps/${ICON_NAME}.png"
+    ICON_SIZES=(16 24 32 48 64 128 256 512)
     DESKTOP_DIR="$HOME/.local/share/applications"
     DESKTOP_FILE="${DESKTOP_DIR}/libretto.desktop"
     LAUNCHER_DIR="$HOME/.local/bin"
     LAUNCHER="${LAUNCHER_DIR}/libretto-launcher"
     LEGACY_DESKTOP_FILE="${DESKTOP_DIR}/yt-dlp-gui.desktop"
     LEGACY_LAUNCHER="${LAUNCHER_DIR}/yt-dlp-gui-launcher"
-    LEGACY_ICON_DEST="${ICON_DIR}/yt-dlp-convenient-gui.png"
+    LEGACY_ICON_DEST="${ICON_DIR}/256x256/apps/yt-dlp-convenient-gui.png"
 fi
 
 # -------------------------------------------------------------------
@@ -250,13 +252,21 @@ if [[ "$OSTYPE" == "darwin"* ]]; then
 
         mkdir -p "$macos_dir" "$resources"
 
-        # Convert PNG icon to icns (macOS native format)
-        if [[ -f "$ICON_SRC" ]]; then
+        # Build the full macOS iconset (1x + @2x for every size)
+        if [[ -f "$ICON_SRC" ]] && [[ -d "$HICOLOR_ICON_DIR" ]]; then
             local iconset
             iconset=$(mktemp -d "${TMPDIR:-/tmp}/libretto_icon.XXXXXX").iconset
             mkdir -p "$iconset"
-            sips -z 256 256 "$ICON_SRC" --out "$iconset/icon_256x256.png" >/dev/null 2>&1
-            sips -z 128 128 "$ICON_SRC" --out "$iconset/icon_128x128.png" >/dev/null 2>&1
+            cp "$HICOLOR_ICON_DIR/16x16/apps/libretto.png"   "$iconset/icon_16x16.png"
+            cp "$HICOLOR_ICON_DIR/32x32/apps/libretto.png"   "$iconset/icon_16x16@2x.png"
+            cp "$HICOLOR_ICON_DIR/32x32/apps/libretto.png"   "$iconset/icon_32x32.png"
+            cp "$HICOLOR_ICON_DIR/64x64/apps/libretto.png"   "$iconset/icon_32x32@2x.png"
+            cp "$HICOLOR_ICON_DIR/128x128/apps/libretto.png" "$iconset/icon_128x128.png"
+            cp "$HICOLOR_ICON_DIR/256x256/apps/libretto.png" "$iconset/icon_128x128@2x.png"
+            cp "$HICOLOR_ICON_DIR/256x256/apps/libretto.png" "$iconset/icon_256x256.png"
+            cp "$HICOLOR_ICON_DIR/512x512/apps/libretto.png" "$iconset/icon_256x256@2x.png"
+            cp "$HICOLOR_ICON_DIR/512x512/apps/libretto.png" "$iconset/icon_512x512.png"
+            cp "$ICON_SRC"                                   "$iconset/icon_512x512@2x.png"
             iconutil -c icns "$iconset" -o "$resources/AppIcon.icns" 2>/dev/null || \
                 cp "$ICON_SRC" "$resources/AppIcon.png"
             rm -rf "$iconset"
@@ -346,8 +356,17 @@ else
         # Remove the shortcut from the former app name if it exists
         rm -f "$LEGACY_DESKTOP_FILE" "$LEGACY_LAUNCHER" "$LEGACY_ICON_DEST"
 
-        mkdir -p "$ICON_DIR"
-        cp "$ICON_SRC" "$ICON_DEST"
+        # Install the icon in every hicolor size for crisp HiDPI rendering
+        for size in "${ICON_SIZES[@]}"; do
+            local icon_dir="${ICON_DIR}/${size}x${size}/apps"
+            local icon_src="${APP_DIR}/assets/icons/hicolor/${size}x${size}/apps/libretto.png"
+            mkdir -p "$icon_dir"
+            if [[ -f "$icon_src" ]]; then
+                cp "$icon_src" "${icon_dir}/${ICON_NAME}.png"
+            elif [[ "$size" == "256" ]]; then
+                cp "$ICON_SRC" "${icon_dir}/${ICON_NAME}.png"
+            fi
+        done
 
         mkdir -p "$LAUNCHER_DIR"
         cat > "$LAUNCHER" <<WRAPPER
@@ -384,7 +403,10 @@ EOF
     }
 
     _remove_shortcut() {
-        rm -f "$DESKTOP_FILE" "$LAUNCHER" "$ICON_DEST"
+        rm -f "$DESKTOP_FILE" "$LAUNCHER"
+        for size in "${ICON_SIZES[@]}"; do
+            rm -f "${ICON_DIR}/${size}x${size}/apps/${ICON_NAME}.png"
+        done
     }
 
     _refresh_menu() {

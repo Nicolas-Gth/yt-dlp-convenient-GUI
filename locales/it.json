@@ -217,6 +217,7 @@
   "menu.theme": "Tema",
   "menu.theme.dark": "Scuro",
   "menu.theme.light": "Chiaro",
+  "menu.theme.paper": "Carta",
   "menu.theme.system": "Sistema",
   "metadata.group_title": "Metadati",
   "metadata.identify_success": "Metadati aggiornati con successo.",

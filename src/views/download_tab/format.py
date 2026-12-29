@@ -4,12 +4,12 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QVBoxLayout, QLabel, QLineEdit, QPushButton,
     QComboBox, QButtonGroup, QRadioButton, QMessageBox, QGroupBox
 )
-from PySide6.QtGui import QIcon
 from PySide6.QtCore import Qt, QSize
 
-from config import DEFAULT_BITRATES, DEFAULT_QUALITIES, INFO_ICON_PATH
+from config import DEFAULT_BITRATES, DEFAULT_QUALITIES
 from utils import settings_manager
 from utils.i18n_utils import t
+from utils.theme_utils import muted_icon
 
 
 class DownloadFormatMixin:
@@ -88,7 +88,7 @@ class DownloadFormatMixin:
         self.template_presets.currentIndexChanged.connect(self._on_template_preset_changed)
 
         self.template_info_btn = QPushButton()
-        self.template_info_btn.setIcon(QIcon(INFO_ICON_PATH))
+        self.template_info_btn.setIcon(muted_icon("info"))
         self.template_info_btn.setIconSize(QSize(14, 14))
         self.template_info_btn.setFlat(True)
         self.template_info_btn.setCursor(Qt.PointingHandCursor)

@@ -217,6 +217,7 @@
   "menu.theme": "Thème",
   "menu.theme.dark": "Sombre",
   "menu.theme.light": "Clair",
+  "menu.theme.paper": "Papier",
   "menu.theme.system": "Système",
   "metadata.group_title": "Métadonnées",
   "metadata.identify_success": "Les métadonnées ont été mises à jour avec succès.",
