@@ -30,6 +30,13 @@ class FilesSetupMixin:
 
         splitter = QSplitter(Qt.Horizontal)
         splitter.setChildrenCollapsible(False)
+        self._files_splitter = splitter
+        self._restoring_files_splitter = False
+        self._files_splitter_restored = False
+        self._files_splitter_save_timer = QTimer(self)
+        self._files_splitter_save_timer.setSingleShot(True)
+        self._files_splitter_save_timer.timeout.connect(self._save_files_splitter_position)
+        splitter.splitterMoved.connect(self._on_files_splitter_moved)
 
         # ── Left: file table ──
         left = QWidget()
@@ -380,6 +387,41 @@ class FilesSetupMixin:
         self._file_watcher.fileChanged.connect(self._on_watcher_changed)
         self.path_entry.textChanged.connect(self._on_download_path_changed)
         self._update_files_group_title()
+
+    def _on_files_splitter_moved(self, *_args):
+        if getattr(self, '_restoring_files_splitter', False):
+            return
+        self._files_splitter_save_timer.start(200)
+
+    def _save_files_splitter_position(self):
+        splitter = getattr(self, '_files_splitter', None)
+        if splitter is None:
+            return
+        sizes = splitter.sizes()
+        if len(sizes) == 2 and sizes[0] > 0 and sizes[1] > 0:
+            settings_manager.set_setting(
+                "files_splitter_sizes", [int(sizes[0]), int(sizes[1])]
+            )
+
+    def _restore_files_splitter_position(self):
+        if getattr(self, '_files_splitter_restored', False):
+            return
+        self._files_splitter_restored = True
+        splitter = getattr(self, '_files_splitter', None)
+        if splitter is None:
+            return
+        saved = settings_manager.get_setting("files_splitter_sizes")
+        if not isinstance(saved, (list, tuple)) or len(saved) != 2:
+            return
+        try:
+            left, right = int(saved[0]), int(saved[1])
+        except (TypeError, ValueError):
+            return
+        if left <= 0 or right <= 0:
+            return
+        self._restoring_files_splitter = True
+        splitter.setSizes([left, right])
+        self._restoring_files_splitter = False
 
     def _update_search_icons(self):
         """Update search button icons (identify & lyrics & batch) based on current theme."""

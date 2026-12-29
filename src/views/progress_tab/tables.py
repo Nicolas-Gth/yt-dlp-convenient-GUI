@@ -6,13 +6,47 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QFont
 
 from utils.i18n_utils import t
+from utils.settings_utils import settings_manager
 
 from views.common.table_widgets import CopyableTableWidget
 from views.common.table_style import apply_table_style
 
+_DOWNLOADED_TABLE_WIDTHS_KEY = "downloaded_table_column_widths"
+_DOWNLOADED_TABLE_NUMBER_WIDTH = 28
+_DOWNLOADED_TABLE_MIN_SECTION_SIZE = 40
+_DOWNLOADED_TABLE_DEFAULT_WIDTHS = (170, 230, 110, 100, 110)
+
 
 class ProgressTablesMixin:
     """Mixin that manages skipped-entries and normalize-feedback tables."""
+
+    def _restore_downloaded_column_widths(self):
+        widths = settings_manager.get_setting(_DOWNLOADED_TABLE_WIDTHS_KEY)
+        if not widths or len(widths) != self._normalize_table.columnCount():
+            return
+        header = self._normalize_table.horizontalHeader()
+        self._normalize_restoring_widths = True
+        header.resizeSection(0, _DOWNLOADED_TABLE_NUMBER_WIDTH)
+        for column, width in enumerate(widths[1:], start=1):
+            header.resizeSection(
+                column,
+                max(int(width), _DOWNLOADED_TABLE_MIN_SECTION_SIZE),
+            )
+        self._normalize_restoring_widths = False
+
+    def _on_downloaded_section_resized(self, logical_index, old_size, new_size):
+        if getattr(self, '_normalize_restoring_widths', False):
+            return
+        if logical_index == 0:
+            return
+        header = self._normalize_table.horizontalHeader()
+        if new_size < _DOWNLOADED_TABLE_MIN_SECTION_SIZE:
+            self._normalize_restoring_widths = True
+            header.resizeSection(logical_index, _DOWNLOADED_TABLE_MIN_SECTION_SIZE)
+            self._normalize_restoring_widths = False
+            return
+        widths = [header.sectionSize(i) for i in range(header.count())]
+        settings_manager.set_setting(_DOWNLOADED_TABLE_WIDTHS_KEY, widths)
 
     def _get_or_create_tables_splitter(self):
         """Lazily create the QSplitter that holds the two summary tables."""
@@ -146,15 +180,25 @@ class ProgressTablesMixin:
             self._normalize_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
             self._normalize_table.setSelectionMode(QAbstractItemView.ExtendedSelection)
             self._normalize_table.verticalHeader().setVisible(False)
-            apply_table_style(self._normalize_table)
+            apply_table_style(self._normalize_table, min_section_size=24)
+            self._normalize_table.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+            self._normalize_table.setSortingEnabled(False)
 
             header = self._normalize_table.horizontalHeader()
-            header.setSectionResizeMode(0, QHeaderView.ResizeToContents)  # #
-            header.setSectionResizeMode(1, QHeaderView.Stretch)          # Artist
-            header.setSectionResizeMode(2, QHeaderView.Stretch)          # Title
-            header.setSectionResizeMode(3, QHeaderView.Stretch)          # Metadatas
-            header.setSectionResizeMode(4, QHeaderView.Stretch)          # Lyrics
-            header.setSectionResizeMode(5, QHeaderView.Stretch)          # Norm.
+            for column in range(self._normalize_table.columnCount()):
+                header.setSectionResizeMode(column, QHeaderView.Interactive)
+            # The numbering column is fixed and never resized, like the
+            # checkbox column in the Soulseek results table.
+            header.setSectionResizeMode(0, QHeaderView.Fixed)
+            header.setStretchLastSection(True)
+            header.setSortIndicatorShown(False)
+            header.setSectionsClickable(False)
+            header.resizeSection(0, _DOWNLOADED_TABLE_NUMBER_WIDTH)
+            for column, width in enumerate(_DOWNLOADED_TABLE_DEFAULT_WIDTHS, start=1):
+                header.resizeSection(column, width)
+            self._normalize_restoring_widths = False
+            self._restore_downloaded_column_widths()
+            header.sectionResized.connect(self._on_downloaded_section_resized)
 
             norm_layout.addWidget(self._normalize_table, 1)
             splitter = self._get_or_create_tables_splitter()

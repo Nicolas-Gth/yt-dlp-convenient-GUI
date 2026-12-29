@@ -8,7 +8,7 @@ The heavy lifting is split across:
     - event_handlers_view.py : callbacks & validation (EventHandlersMixin)
 """
 from PySide6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QSplitter, QStackedWidget, QTabWidget, QMessageBox, QSizePolicy, QGroupBox
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 
 from config import DEFAULT_BITRATE, DEFAULT_QUALITY, DEFAULT_NORMALIZE_TARGET, FILE_FORMATS
 from utils import settings_manager
@@ -94,6 +94,11 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
         self._top_splitter.setStretchFactor(0, 1)
         self._top_splitter.setStretchFactor(1, 1)
         self._top_splitter.setSizes([300, 300])
+        self._restoring_top_splitter = False
+        self._top_splitter_save_timer = QTimer(self)
+        self._top_splitter_save_timer.setSingleShot(True)
+        self._top_splitter_save_timer.timeout.connect(self._save_top_splitter_position)
+        self._top_splitter.splitterMoved.connect(self._on_top_splitter_moved)
         self.main_layout.addWidget(self._top_splitter)
 
         self.setup_window()
@@ -123,12 +128,28 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
 
         self._restore_window_geometry()
 
+    def showEvent(self, event):
+        """Restore splitter positions once the window has its final geometry."""
+        super().showEvent(event)
+        if not getattr(self, "_splitter_positions_restored", False):
+            self._splitter_positions_restored = True
+            QTimer.singleShot(0, self._apply_saved_top_splitter_sizes)
+
     def closeEvent(self, event):
-        """Save window geometry before closing."""
+        """Save window geometry and splitters before closing."""
         if not self.isMaximized() and not self.isMinimized() and not self.isFullScreen():
             geo = self.geometry()
             settings_manager.set_setting("window_geometry",
                 (geo.x(), geo.y(), geo.width(), geo.height()))
+        for timer_attr, save_cb in (
+            ("_top_splitter_save_timer", self._save_top_splitter_position),
+            ("_files_splitter_save_timer", getattr(self, "_save_files_splitter_position", None)),
+        ):
+            timer = getattr(self, timer_attr, None)
+            if timer is not None and timer.isActive():
+                timer.stop()
+                if save_cb is not None:
+                    save_cb()
         super().closeEvent(event)
 
     # ------------------------------------------------------------------
@@ -277,16 +298,57 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
         self.right_stack.show()
         self._ensure_right_panel_size()
 
+    def _on_top_splitter_moved(self, *_args):
+        if getattr(self, "_restoring_top_splitter", False):
+            return
+        self._top_splitter_save_timer.start(200)
+
+    def _save_top_splitter_position(self):
+        sizes = self._top_splitter.sizes()
+        if len(sizes) == 2 and sizes[0] > 0 and sizes[1] > 0:
+            settings_manager.set_setting(
+                "download_splitter_sizes", [int(sizes[0]), int(sizes[1])]
+            )
+
+    def _saved_top_splitter_sizes(self):
+        saved = settings_manager.get_setting("download_splitter_sizes")
+        if not isinstance(saved, (list, tuple)) or len(saved) != 2:
+            return None
+        try:
+            left, right = int(saved[0]), int(saved[1])
+        except (TypeError, ValueError):
+            return None
+        if left <= 0 or right <= 0:
+            return None
+        return [left, right]
+
+    def _apply_saved_top_splitter_sizes(self):
+        if not hasattr(self, "_top_splitter") or self._top_splitter.count() < 2:
+            return False
+        if self.right_stack.isHidden():
+            return False
+        sizes = self._saved_top_splitter_sizes()
+        if not sizes:
+            return False
+        self._restoring_top_splitter = True
+        self._top_splitter.setSizes(sizes)
+        self._restoring_top_splitter = False
+        return True
+
     def _ensure_right_panel_size(self):
         """Give the right pane a non-zero width after being hidden."""
         if not hasattr(self, "_top_splitter") or self._top_splitter.count() < 2:
             return
         sizes = self._top_splitter.sizes()
-        if len(sizes) < 2 or sizes[1] > 0:
+        if len(sizes) >= 2 and sizes[1] > 0:
+            return
+        if self._apply_saved_top_splitter_sizes():
             return
         total = self._top_splitter.width() or sum(sizes) or 600
         half = max(total // 2, 250)
+        self._restoring_top_splitter = True
         self._top_splitter.setSizes([half, half])
+        self._restoring_top_splitter = False
 
     def hide_right_panel(self):
         """Hide the whole right panel (nothing to show)."""
