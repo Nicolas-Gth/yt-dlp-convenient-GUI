@@ -588,7 +588,7 @@ def check_git_updates(branch: str = "") -> tuple:
     """Check for Git-based app updates.
 
     Args:
-        branch: Remote branch name to check (e.g. "main" or "dev").
+        branch: Remote branch name to check (e.g. "main" or "develop").
                 If empty, defaults to "main" or "master".
 
     Returns (commits_behind: int, remote_branch: str | None).
@@ -643,7 +643,7 @@ def check_git_updates(branch: str = "") -> tuple:
         count = 1
     # If HEAD and the remote branch differ, always report at least 1
     # commit behind so the user gets an update prompt even when switching
-    # branches (e.g. from dev back to main where dev already contains all
+    # branches (e.g. from develop back to main where develop already contains all
     # main commits, making rev-list return 0).
     return (max(count, 1), remote_branch)
 

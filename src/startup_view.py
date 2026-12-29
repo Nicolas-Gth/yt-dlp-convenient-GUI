@@ -303,7 +303,7 @@ class StartupDialog(QDialog):
     def _check_updates(self):
         self._set_status(t("startup.checking_updates"))
         experimental = settings_manager.get_setting("use_experimental_branch", False)
-        branch = "dev" if experimental else ""
+        branch = "develop" if experimental else ""
         self._update_worker = _UpdateWorker(parent=self, branch=branch)
         self._update_worker.progress.connect(self._set_status)
         self._update_worker.update_info.connect(self._on_update_info)
