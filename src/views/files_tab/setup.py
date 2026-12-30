@@ -14,10 +14,9 @@ from utils.i18n_utils import t
 from utils.settings_utils import settings_manager
 from utils.theme_utils import themed_icon
 
-from .widgets import (
-    _ArtworkLabel, _SeekSlider, _ArtworkWrapper, _ArtworkEditable,
-    _FlowLayout, _ResponsiveRowLayout,
-)
+from .artwork import _ArtworkWrapper, _ArtworkEditable
+from .layouts import _FlowLayout, _ResponsiveRowLayout, _RightGroupRowLayout
+from .widgets import _SeekSlider
 from ..common.splitter_state import PersistedSplitter
 from ..common.table_widgets import AppTableWidget
 
@@ -221,12 +220,18 @@ class FilesSetupMixin:
 
         detail_group = QGroupBox(t("metadata.group_title"))
         self._detail_group = detail_group
+        # Let the long multi-selection title not alter the panel minimum width.
+        detail_group.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         detail_layout = QVBoxLayout(detail_group)
         detail_layout.setContentsMargins(0, 5, 0, 0)
 
         self._files_artwork = _ArtworkEditable()
         self._files_artwork.edit_requested.connect(self._on_edit_artwork_clicked)
         self._current_detail_filepath = None
+        self._multi_filepaths = []
+        self._multi_detail_cache = {}
+        self._multi_scan_token = 0
+        self._multi_worker = None
 
         # Audio/video player
         self._audio_output = QAudioOutput()
@@ -263,7 +268,12 @@ class FilesSetupMixin:
         self._total_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self._total_label.setStyleSheet("QLabel { color: palette(dark); font-size: 11px; padding: 0; margin: 0; }")
 
-        player_bar = QHBoxLayout()
+        self._player_bar_widget = QWidget()
+        player_policy = self._player_bar_widget.sizePolicy()
+        player_policy.setVerticalPolicy(QSizePolicy.Fixed)
+        player_policy.setRetainSizeWhenHidden(True)
+        self._player_bar_widget.setSizePolicy(player_policy)
+        player_bar = QHBoxLayout(self._player_bar_widget)
         player_bar.setContentsMargins(0, 0, 0, 0)
         player_bar.setSpacing(3)
         player_bar.addWidget(self._play_btn)
@@ -273,16 +283,14 @@ class FilesSetupMixin:
 
         self._edit_btn_bar = QWidget()
         self._edit_btn_bar.hide()
-        ebl = QHBoxLayout(self._edit_btn_bar)
+        ebl = _RightGroupRowLayout(self._edit_btn_bar, spacing=6)
         ebl.setContentsMargins(0, 0, 0, 0)
-        ebl.setSpacing(6)
         self._identify_btn = QPushButton(t("button.identify"))
         self._identify_btn.setCursor(Qt.PointingHandCursor)
         self._identify_btn.setIcon(themed_icon("search"))
         self._identify_btn.setIconSize(QSize(16, 16))
         self._identify_btn.clicked.connect(self._on_identify_metadata)
         ebl.addWidget(self._identify_btn)
-        ebl.addStretch()
         self._edit_reset_btn = QPushButton(t("button.reset"))
         self._edit_reset_btn.setCursor(Qt.PointingHandCursor)
         self._edit_reset_btn.clicked.connect(self._on_reset_metadata)
@@ -302,7 +310,7 @@ class FilesSetupMixin:
         self._video_stack.addWidget(self._files_artwork)
         self._video_stack.addWidget(self._video_widget)
         aw.addWidget(self._video_stack)
-        aw.addLayout(player_bar)
+        aw.addWidget(self._player_bar_widget)
         aw.addWidget(self._edit_btn_bar)
 
         self._modified_rows = set()
@@ -318,8 +326,12 @@ class FilesSetupMixin:
         self._files_meta.setStyleSheet(
             "QTableWidget { border: none; }"
             "QTableWidget::item { padding: 2px 4px; }"
+            "QTableWidget QLineEdit { background: palette(base); color: palette(text); }"
         )
-        self._files_meta.viewport().setStyleSheet("background: transparent;")
+        self._files_meta.viewport().setObjectName("filesMetaViewport")
+        self._files_meta.viewport().setStyleSheet(
+            "QWidget#filesMetaViewport { background: transparent; }"
+        )
         self._edited = False
         mhdr = self._files_meta.horizontalHeader()
         mhdr.setSectionResizeMode(0, QHeaderView.ResizeToContents)
@@ -335,7 +347,11 @@ class FilesSetupMixin:
         self._meta_stack = QStackedWidget()
         self._files_empty_label = QLabel(t("files.no_selection"))
         self._files_empty_label.setAlignment(Qt.AlignCenter)
+        self._meta_loading_label = QLabel(t("files.loading"))
+        self._meta_loading_label.setAlignment(Qt.AlignCenter)
+        self._meta_loading_label.setStyleSheet("QLabel { color: palette(dark); }")
         self._meta_stack.addWidget(self._files_empty_label)
+        self._meta_stack.addWidget(self._meta_loading_label)
         self._meta_stack.addWidget(self._files_meta)
         self._meta_splitter.addWidget(self._meta_stack)
 
@@ -390,6 +406,7 @@ class FilesSetupMixin:
         self._files_last_directory = None
         self._files_pending_refresh = True
         self._files_list_loaded = False
+        self._selected_filepaths_order = []
         self._file_watcher = QFileSystemWatcher(self)
         self._file_watcher.directoryChanged.connect(self._on_watcher_changed)
         self._file_watcher.fileChanged.connect(self._on_watcher_changed)

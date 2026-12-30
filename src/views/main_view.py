@@ -161,6 +161,10 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
             state = getattr(self, state_attr, None)
             if state is not None:
                 state.flush()
+        worker = getattr(self, "_multi_worker", None)
+        if worker is not None and worker.isRunning():
+            worker.requestInterruption()
+            worker.wait()
         super().closeEvent(event)
 
     # ------------------------------------------------------------------
@@ -192,6 +196,10 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
             self._prevent_sleep_check.blockSignals(True)
             self._prevent_sleep_check.setChecked(settings.get("prevent_sleep", False))
             self._prevent_sleep_check.blockSignals(False)
+        if hasattr(self, '_disable_animations_check'):
+            self._disable_animations_check.blockSignals(True)
+            self._disable_animations_check.setChecked(settings.get("disable_animations", False))
+            self._disable_animations_check.blockSignals(False)
         if hasattr(self, '_experimental_check'):
             self._experimental_check.blockSignals(True)
             self._experimental_check.setChecked(settings.get("use_experimental_branch", False))

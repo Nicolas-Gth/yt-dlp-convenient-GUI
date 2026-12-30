@@ -75,6 +75,15 @@ class WindowMixin:
         self._prevent_sleep_action.setDefaultWidget(self._prevent_sleep_check)
         self._settings_menu.addAction(self._prevent_sleep_action)
 
+        # Disable animations
+        self._disable_animations_action = QWidgetAction(self)
+        self._disable_animations_check = QCheckBox(t("menu.settings.disable_animations"))
+        self._disable_animations_check.setCursor(Qt.PointingHandCursor)
+        self._disable_animations_check.setStyleSheet("QCheckBox { padding-left: 8px; padding-right: 8px; padding-top: 4px; padding-bottom: 4px; }")
+        self._disable_animations_check.toggled.connect(self._on_disable_animations_toggled)
+        self._disable_animations_action.setDefaultWidget(self._disable_animations_check)
+        self._settings_menu.addAction(self._disable_animations_action)
+
         # Experimental version
         self._experimental_action = QWidgetAction(self)
         self._experimental_check = QCheckBox(t("menu.settings.experimental_version"))
@@ -141,6 +150,8 @@ class WindowMixin:
         self._theme_menu.setTitle(t("menu.theme"))
         self._settings_menu.setTitle(t("menu.settings"))
         self._prevent_sleep_check.setText(t("menu.settings.prevent_sleep"))
+        if hasattr(self, '_disable_animations_check'):
+            self._disable_animations_check.setText(t("menu.settings.disable_animations"))
         self._experimental_check.setText(t("menu.settings.experimental_version"))
         self._soulseek_settings_action.setText(t("menu.settings.soulseek"))
         self._help_menu.setTitle(t("menu.help"))

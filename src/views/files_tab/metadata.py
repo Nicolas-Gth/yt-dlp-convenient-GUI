@@ -264,8 +264,8 @@ def _extract_scan_metadata(filepath):
     return t("table.none"), ''
 
 
-def _extract_artwork(audio) -> Optional[QPixmap]:
-    """Extract embedded cover art from a mutagen audio object."""
+def _extract_artwork_data(audio) -> Optional[bytes]:
+    """Extract raw embedded cover art bytes from a mutagen audio object."""
     try:
         from mutagen.mp4 import MP4
         from mutagen.oggopus import OggOpus
@@ -278,7 +278,7 @@ def _extract_artwork(audio) -> Optional[QPixmap]:
                 from mutagen.flac import Picture
                 try:
                     pic = Picture(base64.b64decode(pics[0]))
-                    return qpixmap_from_data(pic.data)
+                    return bytes(pic.data)
                 except Exception:
                     pass
             return None
@@ -286,13 +286,13 @@ def _extract_artwork(audio) -> Optional[QPixmap]:
         elif isinstance(audio, FLAC):
             pics = getattr(audio, 'pictures', []) or []
             if pics:
-                return qpixmap_from_data(pics[0].data)
+                return bytes(pics[0].data)
             return None
 
         elif isinstance(audio, MP4):
             covr = audio.tags.get('covr', []) if audio.tags else []
             if covr:
-                return qpixmap_from_data(covr[0])
+                return bytes(covr[0])
             return None
 
         else:
@@ -300,10 +300,18 @@ def _extract_artwork(audio) -> Optional[QPixmap]:
                 return None
             for tag in audio.tags.values():
                 if tag.FrameID == 'APIC':
-                    return qpixmap_from_data(tag.data)
+                    return bytes(tag.data)
     except Exception:
         pass
     return None
+
+
+def _extract_artwork(audio) -> Optional[QPixmap]:
+    """Extract embedded cover art from a mutagen audio object."""
+    data = _extract_artwork_data(audio)
+    if not data:
+        return None
+    return qpixmap_from_data(data)
 
 
 def _extract_all_metadata(audio) -> List[Tuple[str, str]]:
@@ -354,6 +362,44 @@ def _extract_lyrics_text(audio) -> Optional[str]:
     except Exception:
         pass
     return None
+
+
+def _remove_artwork(filepath: str) -> bool:
+    """Remove embedded cover art from *filepath*."""
+    ext = os.path.splitext(filepath)[1].lower()
+    try:
+        if ext == '.mp3':
+            from mutagen.id3 import ID3
+            try:
+                audio = ID3(filepath)
+            except Exception:
+                audio = ID3()
+            audio.delall("APIC")
+            audio.save(filepath)
+            return True
+        elif ext == '.mp4':
+            from mutagen.mp4 import MP4
+            audio = MP4(filepath)
+            if audio.tags is not None and 'covr' in audio.tags:
+                del audio.tags['covr']
+            audio.save()
+            return True
+        elif ext == '.opus':
+            from mutagen.oggopus import OggOpus
+            audio = OggOpus(filepath)
+            if 'metadata_block_picture' in audio:
+                del audio['metadata_block_picture']
+            audio.save()
+            return True
+        elif ext == '.flac':
+            from mutagen.flac import FLAC
+            audio = FLAC(filepath)
+            audio.clear_pictures()
+            audio.save()
+            return True
+    except Exception as e:
+        print(f"[remove_artwork] Failed to remove cover: {e}")
+    return False
 
 
 def _embed_artwork(filepath: str, image_data: bytes, mime: str = "image/jpeg", audio_obj=None) -> bool:

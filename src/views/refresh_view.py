@@ -22,7 +22,7 @@ class RefreshMixin:
         """Force table widgets to pick up the new palette colours."""
         app = QApplication.instance()
         palette = app.palette() if app is not None else None
-        for attr in ('info_table', '_normalize_table', '_skipped_table', '_files_table', '_files_meta', '_play_btn', '_lyrics_edit', '_lyrics_label', '_elapsed_label', '_total_label', '_edit_reset_btn', '_edit_save_btn', '_edit_btn_bar', '_prevent_sleep_check', '_experimental_check', '_lyrics_search_btn', 'soulseek_results_table'):
+        for attr in ('info_table', '_normalize_table', '_skipped_table', '_files_table', '_files_meta', '_play_btn', '_lyrics_edit', '_lyrics_label', '_elapsed_label', '_total_label', '_edit_reset_btn', '_edit_save_btn', '_edit_btn_bar', '_prevent_sleep_check', '_disable_animations_check', '_experimental_check', '_lyrics_search_btn', 'soulseek_results_table'):
             widget = getattr(self, attr, None)
             if widget is not None:
                 sheet = widget.styleSheet()
@@ -59,8 +59,10 @@ class RefreshMixin:
             if btn is not None:
                 btn.setIcon(muted_icon("info"))
         # Placeholder pixmaps are cached and must be re-tinted for the new palette
-        from views.files_tab.widgets import _ArtworkLabel
-        _ArtworkLabel._placeholder_pix = None
+        from views.files_tab.artwork import _ArtworkLabel
+        _ArtworkLabel._placeholder_cache.clear()
+        if hasattr(self, '_files_artwork') and self._files_artwork is not None:
+            self._files_artwork._apply()
         self._placeholder_icon_cache = None
         if hasattr(self, 'refresh_soulseek_highlights'):
             self.refresh_soulseek_highlights()

@@ -42,6 +42,8 @@ class SettingsManager:
             "last_normalize_target": -14.0,
             "last_enrich_metadata": False,
             "last_prevent_sleep": False,
+            "prevent_sleep": False,
+            "disable_animations": False,
             "use_experimental_branch": False,
             "last_output_template": "",
             "last_source": "youtube",

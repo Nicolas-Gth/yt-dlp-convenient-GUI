@@ -262,6 +262,11 @@ class EventHandlersMixin:
         from utils import settings_manager
         settings_manager.set_setting("prevent_sleep", checked)
 
+    def _on_disable_animations_toggled(self, checked):
+        """Handle disable animations menu action toggle."""
+        from utils import settings_manager
+        settings_manager.set_setting("disable_animations", checked)
+
     def _on_experimental_toggled(self, checked):
         """Handle experimental version menu action toggle."""
         from utils import settings_manager

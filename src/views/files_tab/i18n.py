@@ -3,6 +3,7 @@ from PySide6.QtCore import Qt
 from utils.i18n_utils import t
 
 from .metadata import _tag_label
+from .constants import MIXED_FLAG_ROLE
 
 
 class FilesI18nMixin:
@@ -40,6 +41,8 @@ class FilesI18nMixin:
             self._files_loading_label.setText(t("files.loading"))
         if hasattr(self, '_files_empty_label') and self._files_empty_label is not None:
             self._files_empty_label.setText(t("files.no_selection"))
+        if hasattr(self, '_meta_loading_label') and self._meta_loading_label is not None:
+            self._meta_loading_label.setText(t("files.loading"))
         if hasattr(self, '_files_group') and self._files_group is not None:
             self._update_files_group_title()
         if hasattr(self, '_files_operations_group') and self._files_operations_group is not None:
@@ -57,9 +60,15 @@ class FilesI18nMixin:
         if hasattr(self, '_files_refresh_btn') and self._files_refresh_btn is not None:
             self._files_refresh_btn.setText(t("files.refresh"))
         if hasattr(self, '_detail_group') and self._detail_group is not None:
-            self._detail_group.setTitle(t("metadata.group_title"))
+            if hasattr(self, '_update_detail_title'):
+                self._update_detail_title()
+            else:
+                self._detail_group.setTitle(t("metadata.group_title"))
         if hasattr(self, '_identify_btn') and self._identify_btn is not None:
-            self._identify_btn.setText(t("button.identify"))
+            if getattr(self, '_multi_filepaths', None):
+                self._identify_btn.setText(t("batch.identify_selected"))
+            else:
+                self._identify_btn.setText(t("button.identify"))
         if hasattr(self, '_edit_reset_btn') and self._edit_reset_btn is not None:
             self._edit_reset_btn.setText(t("button.reset"))
             self._edit_save_btn.setText(t("button.save"))
@@ -73,10 +82,19 @@ class FilesI18nMixin:
         # Retranslate metadata keys (skip row 0 = filename)
         if hasattr(self, '_files_meta') and self._files_meta is not None:
             if self._files_meta.rowCount() > 0:
-                self._files_meta.item(0, 0).setText(t("tag.filename"))
+                if getattr(self, '_multi_filepaths', None):
+                    self._files_meta.item(0, 0).setText(t("metadata.files_name"))
+                    if self._files_meta.item(0, 1):
+                        self._files_meta.item(0, 1).setText(t("metadata.mixed"))
+                else:
+                    self._files_meta.item(0, 0).setText(t("tag.filename"))
             for r in range(1, self._files_meta.rowCount()):
                 item = self._files_meta.item(r, 0)
                 if item:
                     raw_key = item.data(Qt.UserRole)
                     if raw_key:
                         item.setText(_tag_label(raw_key))
+                if getattr(self, '_multi_filepaths', None):
+                    vi = self._files_meta.item(r, 1)
+                    if vi and vi.data(MIXED_FLAG_ROLE):
+                        vi.setText(t("metadata.mixed"))
