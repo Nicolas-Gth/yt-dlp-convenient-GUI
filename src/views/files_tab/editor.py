@@ -1,7 +1,6 @@
 import os
 import traceback
 
-from PySide6.QtWidgets import QTableWidgetItem
 from PySide6.QtCore import Qt
 
 from utils.i18n_utils import t
@@ -41,7 +40,28 @@ def _apply_tags_to_audio(audio, fields):
     from mutagen.mp4 import MP4
 
     tags = audio.tags
+    from utils import track_number_utils
     for field_key, val in fields:
+        if field_key in ('tracknumber', 'tracktotal'):
+            current_number, current_total = track_number_utils.read_track_number(audio)
+            if field_key == 'tracknumber':
+                if val:
+                    parsed_number, parsed_total = track_number_utils.parse_track_value(val)
+                    number = parsed_number or str(val).strip()
+                    total = parsed_total if parsed_total is not None else current_total
+                    track_number_utils.set_track_number(audio, number, total)
+                else:
+                    track_number_utils.clear_track_number(audio)
+            else:
+                if val:
+                    track_number_utils.set_track_number(
+                        audio, current_number or '0', str(val).strip()
+                    )
+                elif current_number:
+                    track_number_utils.set_track_number(audio, current_number, None)
+                else:
+                    track_number_utils.clear_track_number(audio)
+            continue
         key = _tag_key_for_audio(audio, field_key)
         if _is_vorbis_comments(audio):
             if val:

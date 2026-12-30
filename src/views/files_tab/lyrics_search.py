@@ -1,8 +1,8 @@
 import os
 
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QScrollArea,
-    QWidget, QComboBox, QLineEdit, QStackedWidget, QMessageBox, QListWidget,
+    QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
+    QWidget, QLineEdit, QMessageBox, QListWidget,
     QListWidgetItem, QApplication,
 )
 from PySide6.QtCore import Qt, QThread, Signal

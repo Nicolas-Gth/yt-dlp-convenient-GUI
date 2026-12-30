@@ -11,6 +11,7 @@ from .artwork import _PLACEHOLDER
 from .constants import _FIELD_KEYS, _FIELD_LABELS, MIXED_FLAG_ROLE
 from .metadata import (
     _load_audio, _extract_artwork_data, _extract_all_metadata, _tag_label,
+    _fixed_field_value,
 )
 
 _MULTI_CACHE_LIMIT = 256
@@ -109,6 +110,7 @@ class FilesMultiDetailMixin:
         self._current_is_video = False
         self._update_detail_title()
         self._identify_btn.setText(t("batch.identify_selected"))
+        self._number_tracks_btn.show()
         self._artwork_wrapper.set_video_mode(False)
         self._video_stack.setCurrentWidget(self._files_artwork)
         self._artwork_wrapper.show()
@@ -203,17 +205,12 @@ class FilesMultiDetailMixin:
             keys=[fp for fp, _pix in cover_items],
         )
 
-        fixed_fields = ('title', 'artist', 'album', 'year', 'tracknumber', 'genre')
+        fixed_fields = (
+            'title', 'artist', 'album', 'year', 'tracknumber', 'tracktotal', 'genre'
+        )
         fixed_rows = []
         for field in fixed_fields:
-            vals = set()
-            for md in all_meta:
-                val = ''
-                for cand in _FIELD_KEYS[field]:
-                    if md.get(cand):
-                        val = md[cand]
-                        break
-                vals.add(val)
+            vals = {_fixed_field_value(md, field) for md in all_meta}
             is_mixed = len(vals) != 1
             value = t("metadata.mixed") if is_mixed else next(iter(vals))
             fixed_rows.append((field, t(_FIELD_LABELS[field]), value, is_mixed))
@@ -270,7 +267,10 @@ class FilesMultiDetailMixin:
             ki.setData(Qt.UserRole, key)
             self._files_meta.setItem(row, 0, ki)
             vi = QTableWidgetItem(value)
-            vi.setFlags(Qt.ItemIsEnabled | Qt.ItemIsEditable)
+            flags = Qt.ItemIsEnabled
+            if key != 'tracknumber':
+                flags |= Qt.ItemIsEditable
+            vi.setFlags(flags)
             vi.setData(Qt.UserRole, key)
             if is_mixed:
                 vi.setData(MIXED_FLAG_ROLE, True)

@@ -25,7 +25,6 @@ import unicodedata
 from typing import Any, Dict, Optional
 
 from mutagen.id3 import ID3, APIC, TCON, TDRC, TIT2, TPE1, TALB
-from mutagen.mp3 import MP3
 
 from models import DownloadConfig
 from utils import crop_album_cover, enrich_metadata, apply_enriched_metadata_mp3, apply_enriched_metadata_opus
@@ -585,6 +584,8 @@ def resolve_template(template: str, info: dict) -> str:
             value = album
         elif name == 'tracknumber':
             value = tracknumber
+        elif name == 'tracknumber_02':
+            value = track_number_utils.format_track_number(tracknumber, 2)
         else:
             return match.group(0)
         return value.replace('/', '_').replace('\\', '_')

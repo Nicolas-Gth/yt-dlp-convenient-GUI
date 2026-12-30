@@ -16,7 +16,8 @@ class DownloadFormatMixin:
     """Mixin that creates file-format and template selection widgets."""
 
     # Allowed template variables for validation
-    _TEMPLATE_VARIABLES = {"title", "tracknumber", "artist", "album",
+    _TEMPLATE_VARIABLES = {"title", "tracknumber", "tracknumber_02",
+                           "artist", "album",
                            "Y", "y", "m", "d", "H", "M", "S", "B", "b"}
     _TEMPLATE_VAR_RE = re.compile(r'\{(\w+)\}')
 

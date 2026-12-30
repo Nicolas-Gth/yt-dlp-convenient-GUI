@@ -1,10 +1,10 @@
 from pathlib import Path
 
 from PySide6.QtWidgets import (
-    QVBoxLayout, QHBoxLayout, QWidget, QTableWidget, QTableWidgetItem,
+    QVBoxLayout, QHBoxLayout, QWidget, QTableWidget,
     QHeaderView, QAbstractItemView, QFrame, QSplitter, QLabel,
-    QSizePolicy, QGroupBox, QPushButton, QSlider,
-    QLineEdit, QCheckBox, QMenu, QStackedWidget
+    QSizePolicy, QGroupBox, QPushButton,
+    QLineEdit, QMenu, QStackedWidget
 )
 from PySide6.QtCore import Qt, QFileSystemWatcher, QSize
 from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
@@ -285,12 +285,23 @@ class FilesSetupMixin:
         self._edit_btn_bar.hide()
         ebl = _RightGroupRowLayout(self._edit_btn_bar, spacing=6)
         ebl.setContentsMargins(0, 0, 0, 0)
+        left_actions = QWidget()
+        left_actions_layout = _FlowLayout(left_actions, spacing=6)
+        left_actions_layout.setContentsMargins(0, 0, 0, 0)
         self._identify_btn = QPushButton(t("button.identify"))
         self._identify_btn.setCursor(Qt.PointingHandCursor)
         self._identify_btn.setIcon(themed_icon("search"))
         self._identify_btn.setIconSize(QSize(16, 16))
         self._identify_btn.clicked.connect(self._on_identify_metadata)
-        ebl.addWidget(self._identify_btn)
+        left_actions_layout.addWidget(self._identify_btn)
+        self._number_tracks_btn = QPushButton(t("files.number_tracks"))
+        self._number_tracks_btn.setCursor(Qt.PointingHandCursor)
+        self._number_tracks_btn.setIcon(themed_icon("list-ordered"))
+        self._number_tracks_btn.setIconSize(QSize(16, 16))
+        self._number_tracks_btn.clicked.connect(self._on_number_tracks_clicked)
+        self._number_tracks_btn.hide()
+        left_actions_layout.addWidget(self._number_tracks_btn)
+        ebl.addWidget(left_actions)
         self._edit_reset_btn = QPushButton(t("button.reset"))
         self._edit_reset_btn.setCursor(Qt.PointingHandCursor)
         self._edit_reset_btn.clicked.connect(self._on_reset_metadata)
@@ -445,6 +456,7 @@ class FilesSetupMixin:
             ('_files_normalize_btn', 'normalize'),
             ('_files_remove_empty_btn', 'delete'),
             ('_files_restructure_folder_btn', 'rename'),
+            ('_number_tracks_btn', 'list-ordered'),
         ):
             btn = getattr(self, attr, None)
             if btn is not None:

@@ -21,6 +21,7 @@ from .cover_selector import FilesCoverSelectorMixin
 from .identify import FilesIdentifyMixin
 from .lyrics_search import FilesLyricsSearchMixin
 from .editor import FilesEditorMixin
+from .track_numbering import FilesTrackNumberingMixin
 from .i18n import FilesI18nMixin
 from .batch_identify import BatchIdentifyMixin
 from .normalize import FilesNormalizeMixin
@@ -30,8 +31,8 @@ class FilesMixin(
     FilesSetupMixin, FilesPlayerMixin, FilesListMixin, FilesActionsMixin,
     FilesRestructureMixin, FilesDetailMixin, FilesMultiDetailMixin,
     FilesArtworkEditMixin, FilesCoverSelectorMixin, FilesIdentifyMixin,
-    FilesLyricsSearchMixin, FilesEditorMixin, FilesI18nMixin,
-    BatchIdentifyMixin, FilesNormalizeMixin,
+    FilesLyricsSearchMixin, FilesEditorMixin, FilesTrackNumberingMixin,
+    FilesI18nMixin, BatchIdentifyMixin, FilesNormalizeMixin,
 ):
     """Mixin that provides the 'Download folder' tab."""
     pass

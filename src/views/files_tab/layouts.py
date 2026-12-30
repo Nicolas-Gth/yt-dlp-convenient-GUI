@@ -52,12 +52,32 @@ class _FlowLayout(_BaseLayout):
     def __init__(self, parent=None, margin=0, spacing=-1):
         super().__init__(parent, spacing)
 
+    def _visible_items(self):
+        return [
+            item for item in self._items
+            if item.widget() is None or not item.widget().isHidden()
+        ]
+
     def sizeHint(self):
-        return self.minimumSize()
+        items = self._visible_items()
+        if not items:
+            return QSize()
+        margin = self.contentsMargins()
+        spacing = self.spacing()
+        widths = sum(item.sizeHint().width() for item in items)
+        widths += spacing * max(0, len(items) - 1)
+        height = max(item.sizeHint().height() for item in items)
+        return QSize(
+            widths + margin.left() + margin.right(),
+            height + margin.top() + margin.bottom(),
+        )
 
     def minimumSize(self):
+        items = self._visible_items()
+        if not items:
+            return QSize()
         size = QSize()
-        for item in self._items:
+        for item in items:
             size = size.expandedTo(item.minimumSize())
         margin = self.contentsMargins()
         size += QSize(margin.left() + margin.right(), margin.top() + margin.bottom())
@@ -68,11 +88,11 @@ class _FlowLayout(_BaseLayout):
         y = rect.y()
         line_height = 0
         spacing = self.spacing()
-        for item in self._items:
+        for item in self._visible_items():
             space_x = spacing
             space_y = spacing
             next_x = x + item.sizeHint().width() + space_x
-            if next_x - space_x > rect.right() and line_height > 0:
+            if next_x - space_x > rect.x() + rect.width() and line_height > 0:
                 x = rect.x()
                 y = y + line_height + space_y
                 next_x = x + item.sizeHint().width() + space_x
@@ -224,12 +244,18 @@ class _RightGroupRowLayout(_BaseLayout):
         left_hint = left_item.sizeHint()
         right_hints = [item.sizeHint() for item in right_items]
 
+        def _left_height(width):
+            widget = left_item.widget()
+            if widget is not None and widget.hasHeightForWidth():
+                return max(left_hint.height(), widget.heightForWidth(width))
+            return left_hint.height()
+
         if not right_items:
+            left_w = min(left_hint.width(), avail_w)
+            left_h = _left_height(left_w)
             if not test_only:
-                left_item.setGeometry(QRect(
-                    left, top, min(left_hint.width(), avail_w), left_hint.height()
-                ))
-            return left_hint.height() + margin.top() + margin.bottom()
+                left_item.setGeometry(QRect(left, top, left_w, left_h))
+            return left_h + margin.top() + margin.bottom()
 
         right_total = sum(h.width() for h in right_hints)
         right_total += spacing * (len(right_items) - 1)
@@ -249,11 +275,11 @@ class _RightGroupRowLayout(_BaseLayout):
                     x += hint.width() + spacing
             return row_h + margin.top() + margin.bottom()
 
+        left_w = min(left_hint.width(), avail_w)
+        left_h = _left_height(left_w)
         if not test_only:
-            left_item.setGeometry(QRect(
-                left, top, min(left_hint.width(), avail_w), left_hint.height()
-            ))
-        y = top + left_hint.height() + spacing
+            left_item.setGeometry(QRect(left, top, left_w, left_h))
+        y = top + left_h + spacing
         x = left
         line_h = 0
         for item, hint in zip(right_items, right_hints):

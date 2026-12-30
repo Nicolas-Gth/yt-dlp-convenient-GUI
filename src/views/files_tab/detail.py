@@ -8,7 +8,7 @@ from utils.i18n_utils import t
 
 from .metadata import (
     _load_audio, _extract_artwork, _extract_all_metadata, _extract_lyrics_text,
-    _tag_label, _is_vorbis_comments,
+    _tag_label, _fixed_field_value,
 )
 from .constants import _FIELD_KEYS, _FIELD_LABELS
 
@@ -73,6 +73,7 @@ class FilesDetailMixin:
             self._multi_filepaths = []
             self._update_detail_title()
             self._identify_btn.setText(t("button.identify"))
+            self._number_tracks_btn.hide()
             self._play_btn.setEnabled(False)
             self._seek_slider.setEnabled(False)
             self._seek_slider.setValue(0)
@@ -88,6 +89,7 @@ class FilesDetailMixin:
         self._multi_filepaths = []
         self._update_detail_title()
         self._identify_btn.setText(t("button.identify"))
+        self._number_tracks_btn.hide()
         self._player_bar_widget.show()
         self._artwork_wrapper.show()
 
@@ -132,15 +134,9 @@ class FilesDetailMixin:
             meta_dict[k] = v
 
         fixed = []
-        for field_name in ('title', 'artist', 'album', 'year', 'tracknumber', 'genre'):
-            val = ''
-            raw_key = ''
-            for candidate in _FIELD_KEYS[field_name]:
-                if candidate in meta_dict and meta_dict[candidate]:
-                    val = meta_dict[candidate]
-                    raw_key = candidate
-                    break
-            fixed.append((field_name, raw_key, val))
+        for field_name in ('title', 'artist', 'album', 'year', 'tracknumber', 'tracktotal', 'genre'):
+            val = _fixed_field_value(meta_dict, field_name)
+            fixed.append((field_name, val))
             # Remove from meta_dict so they don't appear twice
             for candidate in _FIELD_KEYS[field_name]:
                 meta_dict.pop(candidate, None)
@@ -164,10 +160,11 @@ class FilesDetailMixin:
         row += 1
 
         # Fixed fields
-        for field_name, raw_key, val in fixed:
+        for field_name, val in fixed:
             self._files_meta.setRowHeight(row, 22)
             ki = QTableWidgetItem(t(_FIELD_LABELS[field_name]))
             ki.setFlags(Qt.NoItemFlags)
+            ki.setData(Qt.UserRole, field_name)
             self._files_meta.setItem(row, 0, ki)
             vi = QTableWidgetItem(val)
             vi.setFlags(Qt.ItemIsEnabled | Qt.ItemIsEditable)

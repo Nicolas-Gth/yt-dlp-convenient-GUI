@@ -19,7 +19,6 @@ class FilesCoverSelectorMixin:
     def _show_cover_selector(self, filepath: str, filepaths=None):
         """Show a dialog with cover art candidates. Dialog appears immediately with a spinner."""
         from utils.metadata_enricher_utils import search_cover_art_itunes, search_cover_art_musicbrainz, _request
-        from PySide6.QtWidgets import QApplication, QComboBox
 
         class SearchWorker(QThread):
             results_ready = Signal(list, int, bool)  # (new_results, limit_used, has_more)

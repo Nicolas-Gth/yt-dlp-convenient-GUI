@@ -7,7 +7,16 @@ from PySide6.QtGui import QPixmap
 from utils.i18n_utils import t
 from views.common.pixmap_utils import qpixmap_from_data
 
-from .constants import _TAG_LABELS
+from .constants import _TAG_LABELS, _FIELD_KEYS
+
+
+def _fixed_field_value(meta_dict, field):
+    """Return the first non-empty value for a fixed metadata field."""
+    for candidate in _FIELD_KEYS.get(field, ()):
+        value = meta_dict.get(candidate)
+        if value:
+            return value
+    return ""
 
 
 def _tag_label(key: str) -> str:
@@ -80,7 +89,7 @@ def _extract_template_info(filepath):
     from mutagen.mp4 import MP4
     info = {
         "artist": "", "title": "", "album": "", "tracknumber": "",
-        "genre": "", "year": "",
+        "tracknumber_02": "", "genre": "", "year": "",
     }
     audio = _load_audio(filepath)
     if audio is None or audio.tags is None:
@@ -139,6 +148,8 @@ def _extract_template_info(filepath):
         info["title"] = os.path.splitext(os.path.basename(filepath))[0]
     if not info["tracknumber"]:
         info["tracknumber"] = "0"
+    from utils.track_number_utils import format_track_number
+    info["tracknumber_02"] = format_track_number(info["tracknumber"], 2)
     return info
 
 
@@ -338,6 +349,18 @@ def _extract_artwork(audio) -> Optional[QPixmap]:
     return qpixmap_from_data(data)
 
 
+def _extract_track_total(audio) -> str:
+    """Return the total number of album tracks, when available."""
+    if audio is None or audio.tags is None:
+        return ""
+    try:
+        from utils.track_number_utils import read_track_number
+        _number, total = read_track_number(audio)
+        return total or ""
+    except Exception:
+        return ""
+
+
 def _extract_all_metadata(audio) -> List[Tuple[str, str]]:
     """Return a list of (key, value) pairs for all tags in *audio*."""
     rows = []
@@ -356,7 +379,15 @@ def _extract_all_metadata(audio) -> List[Tuple[str, str]]:
             for key in sorted(audio.tags.keys()):
                 if key in ('covr', '\xa9lyr'):
                     continue
-                rows.append((key, "; ".join(str(v) for v in (audio.tags[key] or []))))
+                values = audio.tags.get(key) or []
+                if key == 'trkn' and values and values[0]:
+                    pair = values[0]
+                    if len(pair) > 1 and pair[1]:
+                        rows.append((key, f"{pair[0]}/{pair[1]}"))
+                    else:
+                        rows.append((key, str(pair[0])))
+                else:
+                    rows.append((key, "; ".join(str(v) for v in values)))
         else:  # MP3 ID3
             for tag in sorted(audio.tags.values(), key=lambda t: t.FrameID):
                 if tag.FrameID in ('APIC', 'USLT'):
@@ -364,6 +395,9 @@ def _extract_all_metadata(audio) -> List[Tuple[str, str]]:
                 rows.append((tag.FrameID, "; ".join(str(v) for v in tag.text) if hasattr(tag, 'text') else str(tag)))
     except Exception:
         pass
+    track_total = _extract_track_total(audio)
+    if track_total:
+        rows.append(('_tracktotal', track_total))
     return rows
 
 

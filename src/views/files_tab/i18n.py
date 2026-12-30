@@ -37,6 +37,19 @@ class FilesI18nMixin:
                         item.setText('Txt')
                     else:
                         item.setText(t("table.none"))
+        if hasattr(self, '_files_search') and self._files_search is not None:
+            self._files_search.setPlaceholderText(t("files.search_placeholder"))
+        if hasattr(self, '_files_columns_btn') and self._files_columns_btn is not None:
+            menu = self._files_columns_btn.menu()
+            if menu is not None:
+                for action in menu.actions():
+                    if action.isSeparator():
+                        continue
+                    data = action.data()
+                    if data:
+                        idx = data[0]
+                        if 0 <= idx < len(self._COLUMNS):
+                            action.setText(t(self._COLUMNS[idx][1]))
         if hasattr(self, '_files_loading_label') and self._files_loading_label is not None:
             self._files_loading_label.setText(t("files.loading"))
         if hasattr(self, '_files_empty_label') and self._files_empty_label is not None:
@@ -69,6 +82,8 @@ class FilesI18nMixin:
                 self._identify_btn.setText(t("batch.identify_selected"))
             else:
                 self._identify_btn.setText(t("button.identify"))
+        if hasattr(self, '_number_tracks_btn') and self._number_tracks_btn is not None:
+            self._number_tracks_btn.setText(t("files.number_tracks"))
         if hasattr(self, '_edit_reset_btn') and self._edit_reset_btn is not None:
             self._edit_reset_btn.setText(t("button.reset"))
             self._edit_save_btn.setText(t("button.save"))

@@ -104,7 +104,7 @@ class RefreshMixin:
         # ── _skipped_table ──
         if hasattr(self, '_skipped_table') and self._skipped_table is not None:
             self._skipped_table.setHorizontalHeaderLabels([
-                "#",
+                t("progress.table.number"),
                 t("progress.table.artist"),
                 t("progress.table.title"),
                 t("progress.table.reason"),

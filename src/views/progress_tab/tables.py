@@ -71,7 +71,7 @@ class ProgressTablesMixin:
                 stretch_last=True,
             )
             self._skipped_table.setHorizontalHeaderLabels([
-                "#",
+                t("progress.table.number"),
                 t("progress.table.artist"),
                 t("progress.table.title"),
                 t("progress.table.reason"),

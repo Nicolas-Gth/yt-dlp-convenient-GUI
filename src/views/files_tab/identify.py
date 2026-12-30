@@ -37,7 +37,6 @@ class FilesIdentifyMixin:
         the search fields instead of reading from the file's metadata tags.
         """
         from utils.metadata_enricher_utils import search_metadata_candidates, search_metadata_itunes, _request
-        from PySide6.QtWidgets import QApplication, QComboBox
 
         dlg = QDialog(self)
         dlg.setWindowTitle(t("metadata.identify_title"))
@@ -433,7 +432,6 @@ class FilesIdentifyMixin:
         Replaces ALL known fields. If a field is absent from the result,
         the existing tag is cleared/deleted.
         """
-        from mutagen.mp3 import MP3
         from mutagen.mp4 import MP4
         from utils.metadata_enricher_utils import _request
 

@@ -29,6 +29,7 @@ class FilesActionsMixin:
         normalize_action = menu.addAction(themed_icon("normalize"), t("files.normalize_context_menu"))
         menu.addSeparator()
         batch_action = menu.addAction(themed_icon("search"), t("batch.context_menu"))
+        number_action = menu.addAction(themed_icon("list-ordered"), t("files.number_tracks"))
         menu.addSeparator()
         delete_action = menu.addAction(themed_icon("delete"), t("files.delete"))
         action = menu.exec(self._files_table.viewport().mapToGlobal(pos))
@@ -42,6 +43,8 @@ class FilesActionsMixin:
             self._on_normalize_selected(rows)
         elif action == batch_action:
             self._on_batch_identify_selected(rows)
+        elif action == number_action:
+            self._on_number_tracks_selected(rows)
         elif action == copy_path_action:
             self._copy_selected_paths(rows)
         elif action == copy_name_action:

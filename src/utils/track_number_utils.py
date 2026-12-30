@@ -76,6 +76,14 @@ def parse_track_value(value: Any) -> Tuple[Optional[str], Optional[str]]:
     return _canonical(text), None
 
 
+
+def format_track_number(value: Any, width: int = 2) -> str:
+    """Format a track number with leading zeros to *width* digits."""
+    number, _ = parse_track_value(value)
+    if number and number.isdigit():
+        return number.zfill(width)
+    return str(value or '')
+
 def _is_vorbis(audio: Any) -> bool:
     try:
         from mutagen.flac import FLAC
