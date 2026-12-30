@@ -44,7 +44,7 @@ Libretto is a desktop library manager for your media collection, with a download
 
 Alternatively you can clone this repository with `git clone https://github.com/Nicolas-Gth/libretto.git`
 
-Both should be done in the directory where you want the app to be installed (your user folder for example.
+Both should be done in the directory where you want the app to be installed (your user folder for example).
 
 ### Windows Users
 Run `libretto-setup.exe`
