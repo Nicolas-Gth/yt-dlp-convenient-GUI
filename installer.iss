@@ -4,7 +4,7 @@
 ; This creates a proper Windows installer that:
 ;   - Bundles the source code
 ;   - Installs Python 3.12 silently into the app folder
-;   - Creates the venv and installs PySide6 during setup
+;   - Installs PySide6 and dependencies into the bundled Python during setup
 ;   - Creates desktop & start-menu shortcuts
 ;   - Provides an uninstaller
 ;
@@ -66,6 +66,80 @@ Name: "spanish";    MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "italian";    MessagesFile: "compiler:Languages\Italian.isl"
 Name: "dutch";      MessagesFile: "compiler:Languages\Dutch.isl"
 
+[CustomMessages]
+english.LibrettoSetupCaption=Installing Libretto
+english.LibrettoPleaseWait=Please wait…
+english.LibrettoPythonTitle=Installing Python runtime
+english.LibrettoPythonSub=Extracting and configuring the bundled Python…
+english.LibrettoVenvTitle=Creating Python environment
+english.LibrettoUpdatePipTitle=Updating package manager
+english.LibrettoPySideTitle=Installing PySide6
+english.LibrettoPySideSub=This may take a few minutes…
+english.LibrettoDepsTitle=Installing dependencies
+english.LibrettoFFmpegTitle=Installing FFmpeg
+english.LibrettoFFmpegSub=Downloading and extracting FFmpeg…
+english.LibrettoFinalizingTitle=Finalizing installation
+french.LibrettoSetupCaption=Installation de Libretto
+french.LibrettoPleaseWait=Veuillez patienter…
+french.LibrettoPythonTitle=Installation de Python
+french.LibrettoPythonSub=Extraction et configuration du Python embarqué…
+french.LibrettoVenvTitle=Création de l’environnement Python
+french.LibrettoUpdatePipTitle=Mise à jour du gestionnaire de paquets
+french.LibrettoPySideTitle=Installation de PySide6
+french.LibrettoPySideSub=Cela peut prendre quelques minutes…
+french.LibrettoDepsTitle=Installation des dépendances
+french.LibrettoFFmpegTitle=Installation de FFmpeg
+french.LibrettoFFmpegSub=Téléchargement et extraction de FFmpeg…
+french.LibrettoFinalizingTitle=Finalisation de l’installation
+german.LibrettoSetupCaption=Libretto wird installiert
+german.LibrettoPleaseWait=Bitte warten…
+german.LibrettoPythonTitle=Python-Laufzeit wird installiert
+german.LibrettoPythonSub=Die mitgelieferte Python-Laufzeit wird entpackt und eingerichtet…
+german.LibrettoVenvTitle=Python-Umgebung wird erstellt
+german.LibrettoUpdatePipTitle=Paketmanager wird aktualisiert
+german.LibrettoPySideTitle=PySide6 wird installiert
+german.LibrettoPySideSub=Dies kann einige Minuten dauern…
+german.LibrettoDepsTitle=Abhängigkeiten werden installiert
+german.LibrettoFFmpegTitle=FFmpeg wird installiert
+german.LibrettoFFmpegSub=FFmpeg wird heruntergeladen und entpackt…
+german.LibrettoFinalizingTitle=Installation wird abgeschlossen
+spanish.LibrettoSetupCaption=Instalando Libretto
+spanish.LibrettoPleaseWait=Espere por favor…
+spanish.LibrettoPythonTitle=Instalando Python
+spanish.LibrettoPythonSub=Extrayendo y configurando el Python incluido…
+spanish.LibrettoVenvTitle=Creando entorno de Python
+spanish.LibrettoUpdatePipTitle=Actualizando el gestor de paquetes
+spanish.LibrettoPySideTitle=Instalando PySide6
+spanish.LibrettoPySideSub=Esto puede tardar unos minutos…
+spanish.LibrettoDepsTitle=Instalando dependencias
+spanish.LibrettoFFmpegTitle=Instalando FFmpeg
+spanish.LibrettoFFmpegSub=Descargando y extrayendo FFmpeg…
+spanish.LibrettoFinalizingTitle=Finalizando la instalación
+italian.LibrettoSetupCaption=Installazione di Libretto
+italian.LibrettoPleaseWait=Attendere prego…
+italian.LibrettoPythonTitle=Installazione di Python
+italian.LibrettoPythonSub=Estrazione e configurazione del Python incluso…
+italian.LibrettoVenvTitle=Creazione ambiente Python
+italian.LibrettoUpdatePipTitle=Aggiornamento del gestore pacchetti
+italian.LibrettoPySideTitle=Installazione di PySide6
+italian.LibrettoPySideSub=Potrebbe richiedere alcuni minuti…
+italian.LibrettoDepsTitle=Installazione delle dipendenze
+italian.LibrettoFFmpegTitle=Installazione di FFmpeg
+italian.LibrettoFFmpegSub=Download ed estrazione di FFmpeg…
+italian.LibrettoFinalizingTitle=Finalizzazione dell’installazione
+dutch.LibrettoSetupCaption=Libretto wordt geïnstalleerd
+dutch.LibrettoPleaseWait=Even geduld…
+dutch.LibrettoPythonTitle=Python-runtime installeren
+dutch.LibrettoPythonSub=De meegeleverde Python wordt uitgepakt en ingesteld…
+dutch.LibrettoVenvTitle=Python-omgeving maken
+dutch.LibrettoUpdatePipTitle=Pakketbeheer bijwerken
+dutch.LibrettoPySideTitle=PySide6 installeren
+dutch.LibrettoPySideSub=Dit kan enkele minuten duren…
+dutch.LibrettoDepsTitle=Afhankelijkheden installeren
+dutch.LibrettoFFmpegTitle=FFmpeg installeren
+dutch.LibrettoFFmpegSub=FFmpeg downloaden en uitpakken…
+dutch.LibrettoFinalizingTitle=Installatie voltooien
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 Name: "startmenu";   Description: "Create a &Start Menu shortcut"; GroupDescription: "{cm:AdditionalIcons}"
@@ -108,7 +182,11 @@ Source: "locales\*.json";             DestDir: "{app}\locales"; Flags: ignorever
 Source: ".git\*";                     DestDir: "{app}\.git"; Flags: ignoreversion recursesubdirs
 
 ; ── Python installer ────────────────────────────────────────────────────────
-Source: "{#PythonInstaller}";         DestDir: "{tmp}"; Flags: deleteafterinstall; Check: not IsPythonInstalled
+Source: "{#PythonInstaller}";         DestDir: "{tmp}"; Flags: deleteafterinstall
+
+[InstallDelete]
+; Older versions used a venv; Windows now uses the bundled Python directly.
+Type: filesandordirs; Name: "{app}\venv"
 
 [Icons]
 ; Start menu shortcuts — use launcher.vbs (same as install.ps1)
@@ -132,6 +210,29 @@ Type: files;          Name: "{app}\libretto-config.json"
 Type: files;          Name: "{app}\yt-dlp-gui-config.json"
 
 [Code]
+var
+  OutputProgressPage: TOutputProgressWizardPage;
+
+procedure InitializeWizard;
+begin
+  OutputProgressPage := CreateOutputProgressPage(
+    ExpandConstant('{cm:LibrettoSetupCaption}'),
+    ExpandConstant('{cm:LibrettoPleaseWait}')
+  );
+end;
+
+procedure SetInstallProgress(const TitleKey, SubKey: String; Position, Max: Integer);
+begin
+  if OutputProgressPage <> nil then
+  begin
+    OutputProgressPage.SetText(
+      CustomMessage(TitleKey),
+      CustomMessage(SubKey)
+    );
+    OutputProgressPage.SetProgress(Position, Max);
+  end;
+end;
+
 // ────────────────────────────────────────────────────────────────────────────
 // Cleanly remove a previous installation from the old app name
 // (same AppId, so the old and new versions share the same uninstall entry)
@@ -169,22 +270,6 @@ begin
 end;
 
 // ────────────────────────────────────────────────────────────────────────────
-// Check if a working Python 3.10+ is already on the system PATH
-// ────────────────────────────────────────────────────────────────────────────
-
-function IsPythonInstalled: Boolean;
-var
-  ResultCode: Integer;
-begin
-  Result := False;
-  if Exec('python', '-c "import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)"',
-          '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-  begin
-    Result := (ResultCode = 0);
-  end;
-end;
-
-// ────────────────────────────────────────────────────────────────────────────
 // Install Python silently into {app}\python
 // ────────────────────────────────────────────────────────────────────────────
 
@@ -194,6 +279,8 @@ var
   ResultCode: Integer;
 begin
   PythonPath := ExpandConstant('{app}\python');
+  if FileExists(PythonPath + '\python.exe') then
+    Exit;
 
   if not Exec(ExpandConstant('{tmp}\{#PythonInstaller}'),
               '/quiet InstallAllUsers=0 Include_test=0 Include_pip=1 ' +
@@ -215,28 +302,54 @@ begin
 end;
 
 // ────────────────────────────────────────────────────────────────────────────
-// Create virtual environment and install all dependencies
+// Install Python dependencies (bundled Python, or venv fallback)
 // ────────────────────────────────────────────────────────────────────────────
 
-procedure SetupVenv;
+function TryCreateVenv(PythonExe, VenvArgs, AppDir: string): Boolean;
 var
-  PythonExe: string;
+  ResultCode: Integer;
+begin
+  Result := Exec(PythonExe, VenvArgs, AppDir, SW_HIDE,
+                 ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) and
+            FileExists(AppDir + '\venv\Scripts\python.exe');
+end;
+
+procedure SetupPythonDependencies;
+var
   PipExe: string;
   ReqFile: string;
   ResultCode: Integer;
   AppDir: string;
+  Created: Boolean;
 begin
   AppDir := ExpandConstant('{app}');
+  ReqFile := AppDir + '\requirements.txt';
 
-  // Determine which Python to use
-  if DirExists(AppDir + '\python') then
-    PythonExe := AppDir + '\python\python.exe'
-  else
-    PythonExe := 'python';  // System Python (fallback)
+  // Windows installs use the bundled Python directly (no venv).
+  if FileExists(AppDir + '\python\python.exe') then
+  begin
+    PipExe := AppDir + '\python\python.exe';
+    SetInstallProgress('LibrettoUpdatePipTitle', 'LibrettoPleaseWait', 25, 100);
+    Exec(PipExe, '-m pip install --upgrade pip', AppDir, SW_HIDE,
+         ewWaitUntilTerminated, ResultCode);
+    SetInstallProgress('LibrettoPySideTitle', 'LibrettoPySideSub', 35, 100);
+    Exec(PipExe, '-m pip install PySide6>=6.5.0', AppDir, SW_HIDE,
+         ewWaitUntilTerminated, ResultCode);
+    SetInstallProgress('LibrettoDepsTitle', 'LibrettoPleaseWait', 70, 100);
+    if FileExists(ReqFile) then
+      Exec(PipExe, 'install -r "' + ReqFile + '"', AppDir, SW_HIDE,
+           ewWaitUntilTerminated, ResultCode);
+    Exit;
+  end;
 
-  // Create venv
-  if not Exec(PythonExe, '-m venv venv', AppDir, SW_HIDE,
-              ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+  // Fallback when no bundled Python is available: system Python + venv.
+  SetInstallProgress('LibrettoVenvTitle', 'LibrettoPleaseWait', 25, 100);
+  Created := False;
+  Created := TryCreateVenv('python', '-m venv venv', AppDir);
+  if not Created then
+    Created := TryCreateVenv('py', '-3 -m venv venv', AppDir);
+
+  if not Created then
   begin
     Log('Warning: venv creation failed (will be created on first launch)');
     Exit;
@@ -251,13 +364,15 @@ begin
   end;
 
   // Upgrade pip
+  SetInstallProgress('LibrettoUpdatePipTitle', 'LibrettoPleaseWait', 30, 100);
   Exec(PipExe, 'install --upgrade pip', AppDir, SW_HIDE, ewWaitUntilTerminated, ResultCode);
 
   // Install PySide6 first (needed to show progress dialogs)
+  SetInstallProgress('LibrettoPySideTitle', 'LibrettoPySideSub', 40, 100);
   Exec(PipExe, 'install PySide6>=6.5.0', AppDir, SW_HIDE, ewWaitUntilTerminated, ResultCode);
 
   // Install remaining dependencies from requirements.txt
-  ReqFile := AppDir + '\requirements.txt';
+  SetInstallProgress('LibrettoDepsTitle', 'LibrettoPleaseWait', 70, 100);
   if FileExists(ReqFile) then
   begin
     Exec(PipExe, 'install -r "' + ReqFile + '"', AppDir, SW_HIDE, ewWaitUntilTerminated, ResultCode);
@@ -330,14 +445,25 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
-    // Install bundled Python if no system Python is available
-    if not IsPythonInstalled then
+    if (OutputProgressPage <> nil) and (not WizardSilent) then
+      OutputProgressPage.Show;
+    try
+      // Always install the bundled Python runtime for the Windows app
+      SetInstallProgress('LibrettoPythonTitle', 'LibrettoPythonSub', 5, 100);
       InstallPython;
+      SetInstallProgress('LibrettoPleaseWait', 'LibrettoPleaseWait', 20, 100);
 
-    // Pre-create the virtual environment so the first launch is instant
-    SetupVenv;
+      // Install PySide6 and dependencies so the first launch is instant
+      SetupPythonDependencies;
 
-    // Install FFmpeg with elevated privileges (avoids permission errors on first launch)
-    InstallFFmpeg;
+      // Install FFmpeg (avoids permission errors / downloads on first launch)
+      SetInstallProgress('LibrettoFFmpegTitle', 'LibrettoFFmpegSub', 90, 100);
+      InstallFFmpeg;
+
+      SetInstallProgress('LibrettoFinalizingTitle', 'LibrettoPleaseWait', 100, 100);
+    finally
+      if (OutputProgressPage <> nil) and (not WizardSilent) then
+        OutputProgressPage.Hide;
+    end;
   end;
 end;
