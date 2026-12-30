@@ -120,7 +120,6 @@ class FilesMultiDetailMixin:
         self._total_label.setText("0:00")
         # No lyrics block for a multi-file selection.
         self._set_lyrics_panel_visible(False)
-        self._lyrics_label.hide()
         self._lyrics_edit.hide()
         self._lyrics_search_btn.hide()
 

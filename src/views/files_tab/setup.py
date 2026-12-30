@@ -3,7 +3,7 @@ from pathlib import Path
 from PySide6.QtWidgets import (
     QVBoxLayout, QHBoxLayout, QWidget, QTableWidget, QTableWidgetItem,
     QHeaderView, QAbstractItemView, QFrame, QSplitter, QLabel,
-    QSizePolicy, QGroupBox, QPushButton, QSlider, QTextEdit,
+    QSizePolicy, QGroupBox, QPushButton, QSlider,
     QLineEdit, QCheckBox, QMenu, QStackedWidget
 )
 from PySide6.QtCore import Qt, QFileSystemWatcher, QSize
@@ -16,7 +16,7 @@ from utils.theme_utils import themed_icon
 
 from .artwork import _ArtworkWrapper, _ArtworkEditable
 from .layouts import _FlowLayout, _ResponsiveRowLayout, _RightGroupRowLayout
-from .widgets import _SeekSlider
+from .widgets import _SeekSlider, _LyricsEdit
 from ..common.splitter_state import PersistedSplitter
 from ..common.table_widgets import AppTableWidget
 
@@ -358,30 +358,31 @@ class FilesSetupMixin:
         # Lyrics label + search button + edit
         lyrics_bottom = QWidget()
         lbl = QVBoxLayout(lyrics_bottom)
-        lbl.setContentsMargins(0, 4, 0, 0)
+        lbl.setContentsMargins(5, 4, 5, 0)
         lbl.setSpacing(2)
 
         lyrics_header = QHBoxLayout()
-        self._lyrics_label = QLabel(t("files.lyrics"))
-        self._lyrics_label.setStyleSheet("QLabel { color: palette(dark); }")
-        self._lyrics_label.hide()
-        lyrics_header.addWidget(self._lyrics_label)
-        lyrics_header.addStretch()
         self._lyrics_search_btn = QPushButton(t("lyrics.search"))
         self._lyrics_search_btn.setCursor(Qt.PointingHandCursor)
-        self._lyrics_search_btn.setIcon(themed_icon("search"))
+        self._lyrics_search_btn.setIcon(themed_icon("mic-vocal"))
         self._lyrics_search_btn.setIconSize(QSize(16, 16))
         self._lyrics_search_btn.clicked.connect(self._on_search_lyrics)
         self._lyrics_search_btn.hide()
         lyrics_header.addWidget(self._lyrics_search_btn)
+        lyrics_header.addStretch()
         lbl.addLayout(lyrics_header)
 
-        self._lyrics_edit = QTextEdit()
+        self._lyrics_edit = _LyricsEdit()
         self._lyrics_edit.setAcceptRichText(False)
         self._lyrics_edit.setPlaceholderText(t("files.no_lyrics"))
         self._lyrics_edit.textChanged.connect(self._on_lyrics_changed)
         self._lyrics_edit.setStyleSheet("QTextEdit { border: none; }")
         self._lyrics_edit.viewport().setStyleSheet("background: transparent;")
+        line_height = (
+            self._lyrics_edit.fontMetrics().lineSpacing()
+            + int(self._lyrics_edit.document().documentMargin() * 2) + 2
+        )
+        self._lyrics_edit.setMinimumHeight(line_height)
         self._lyrics_edit.hide()
         lbl.addWidget(self._lyrics_edit)
         self._lyrics_panel = lyrics_bottom
@@ -438,7 +439,7 @@ class FilesSetupMixin:
         """Update action button icons (search, refresh, normalize, delete) for the current theme."""
         for attr, base_name in (
             ('_identify_btn', 'search'),
-            ('_lyrics_search_btn', 'search'),
+            ('_lyrics_search_btn', 'mic-vocal'),
             ('_files_batch_btn', 'search'),
             ('_files_refresh_btn', 'refresh'),
             ('_files_normalize_btn', 'normalize'),

@@ -74,8 +74,7 @@ class FilesI18nMixin:
             self._edit_save_btn.setText(t("button.save"))
         if hasattr(self, '_files_artwork') and self._files_artwork is not None:
             self._files_artwork.retranslate()
-        if hasattr(self, '_lyrics_label') and self._lyrics_label is not None:
-            self._lyrics_label.setText(t("files.lyrics"))
+        if hasattr(self, '_lyrics_edit') and self._lyrics_edit is not None:
             self._lyrics_edit.setPlaceholderText(t("files.no_lyrics"))
         if hasattr(self, '_lyrics_search_btn') and self._lyrics_search_btn is not None:
             self._lyrics_search_btn.setText(t("lyrics.search"))

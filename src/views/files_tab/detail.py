@@ -80,7 +80,6 @@ class FilesDetailMixin:
             self._total_label.setText("0:00")
             self._player_bar_widget.hide()
             self._edit_btn_bar.hide()
-            self._lyrics_label.hide()
             self._lyrics_edit.hide()
             self._lyrics_search_btn.hide()
             QTimer.singleShot(0, self._show_empty_detail)
@@ -196,7 +195,6 @@ class FilesDetailMixin:
         self._lyrics_edit.setPlainText(lyrics_text or '')
         self._lyrics_edit.blockSignals(False)
         self._lyrics_edit.setVisible(True)
-        self._lyrics_label.setVisible(True)
         self._lyrics_search_btn.setVisible(True)
 
         self._files_meta.blockSignals(False)
