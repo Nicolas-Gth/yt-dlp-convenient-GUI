@@ -176,6 +176,13 @@ else
     LEGACY_DESKTOP_FILE="${DESKTOP_DIR}/yt-dlp-gui.desktop"
     LEGACY_LAUNCHER="${LAUNCHER_DIR}/yt-dlp-gui-launcher"
     LEGACY_ICON_DEST="${ICON_DIR}/256x256/apps/yt-dlp-convenient-gui.png"
+    # Update an existing legacy .desktop entry in place so taskbar/dock pins
+    # keep working instead of becoming dead shortcuts.
+    if [[ -f "$LEGACY_DESKTOP_FILE" && ! -f "$DESKTOP_FILE" ]]; then
+        ACTIVE_DESKTOP_FILE="$LEGACY_DESKTOP_FILE"
+    else
+        ACTIVE_DESKTOP_FILE="$DESKTOP_FILE"
+    fi
 fi
 
 # -------------------------------------------------------------------
@@ -330,19 +337,24 @@ WRAPPER_TAIL
 
 else
     # ---- Linux: .desktop entry ----
-    _legacy_shortcut_exists() {
-        [[ -f "$LEGACY_DESKTOP_FILE" ]] || [[ -f "$LEGACY_LAUNCHER" ]] || [[ -f "$LEGACY_ICON_DEST" ]]
+    _legacy_cleaning_needed() {
+        [[ -f "$LEGACY_LAUNCHER" ]] || [[ -f "$LEGACY_ICON_DEST" ]] || \
+            [[ "$ACTIVE_DESKTOP_FILE" != "$LEGACY_DESKTOP_FILE" && -f "$LEGACY_DESKTOP_FILE" ]]
+    }
+
+    _desktop_needs_update() {
+        [[ -f "$ACTIVE_DESKTOP_FILE" ]] || return 1
+        grep -q "^Exec=${LAUNCHER}$" "$ACTIVE_DESKTOP_FILE" 2>/dev/null || return 0
+        grep -qF "^Icon=${ICON_DEST}$" "$ACTIVE_DESKTOP_FILE" 2>/dev/null || return 0
+        return 1
     }
 
     _shortcut_installed() {
-        if [[ -f "$DESKTOP_FILE" ]] && [[ -f "$LAUNCHER" ]] && [[ -f "$ICON_DEST" ]]; then
-            return 0
-        fi
-        _legacy_shortcut_exists
+        [[ -f "$ACTIVE_DESKTOP_FILE" ]] && [[ -f "$LAUNCHER" ]] && [[ -f "$ICON_DEST" ]]
     }
 
     _shortcut_needs_repair() {
-        if _legacy_shortcut_exists; then
+        if _desktop_needs_update || _legacy_cleaning_needed; then
             return 0
         fi
         if [[ -f "$LAUNCHER" ]]; then
@@ -356,8 +368,12 @@ else
         local moved_msg
         moved_msg=$(t "shortcut.moved")
 
-        # Remove the shortcut from the former app name if it exists
-        rm -f "$LEGACY_DESKTOP_FILE" "$LEGACY_LAUNCHER" "$LEGACY_ICON_DEST"
+        # Update an existing legacy .desktop file in place; only remove the
+        # old launcher/icon leftovers.
+        if [[ "$ACTIVE_DESKTOP_FILE" != "$LEGACY_DESKTOP_FILE" ]]; then
+            rm -f "$LEGACY_DESKTOP_FILE"
+        fi
+        rm -f "$LEGACY_LAUNCHER" "$LEGACY_ICON_DEST"
 
         # Install the icon in every hicolor size for crisp HiDPI rendering
         for size in "${ICON_SIZES[@]}"; do
@@ -392,13 +408,13 @@ WRAPPER
         local _comment
         _comment=$(t "shortcut.comment")
         mkdir -p "$DESKTOP_DIR"
-        install -m 644 /dev/stdin "$DESKTOP_FILE" <<EOF
+        install -m 644 /dev/stdin "$ACTIVE_DESKTOP_FILE" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Libretto
 Comment=${_comment}
 Exec=${LAUNCHER}
-Icon=${ICON_NAME}
+Icon=${ICON_DEST}
 Terminal=false
 Categories=AudioVideo;
 StartupWMClass=libretto
@@ -406,7 +422,7 @@ EOF
     }
 
     _remove_shortcut() {
-        rm -f "$DESKTOP_FILE" "$LAUNCHER" \
+        rm -f "$DESKTOP_FILE" "$ACTIVE_DESKTOP_FILE" "$LAUNCHER" \
             "$LEGACY_DESKTOP_FILE" "$LEGACY_LAUNCHER" "$LEGACY_ICON_DEST"
         for size in "${ICON_SIZES[@]}"; do
             rm -f "${ICON_DIR}/${size}x${size}/apps/${ICON_NAME}.png"
@@ -419,16 +435,25 @@ EOF
 
     _refresh_menu() {
         update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
-        command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
+        if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+            gtk-update-icon-cache -f -t "$ICON_DIR" >/dev/null 2>&1 || true
+        fi
+        if command -v kbuildsycoca6 >/dev/null 2>&1; then
+            kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
+        elif command -v kbuildsycoca5 >/dev/null 2>&1; then
+            kbuildsycoca5 --noincremental >/dev/null 2>&1 || true
+        fi
     }
 fi
 
 # -------------------------------------------------------------------
 # Linux: automatically migrate shortcuts from the previous app name
 # -------------------------------------------------------------------
-if [[ "$OSTYPE" != "darwin"* ]] && _legacy_shortcut_exists; then
-    _install_shortcut || true
-    _refresh_menu || true
+if [[ "$OSTYPE" != "darwin"* ]]; then
+    if _desktop_needs_update || _legacy_cleaning_needed; then
+        _install_shortcut || true
+        _refresh_menu || true
+    fi
 fi
 
 # -------------------------------------------------------------------
