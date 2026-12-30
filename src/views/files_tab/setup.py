@@ -364,7 +364,13 @@ class FilesSetupMixin:
         self._meta_stack.addWidget(self._files_empty_label)
         self._meta_stack.addWidget(self._meta_loading_label)
         self._meta_stack.addWidget(self._files_meta)
-        self._meta_splitter.addWidget(self._meta_stack)
+
+        meta_container = QWidget()
+        meta_container_layout = QVBoxLayout(meta_container)
+        meta_container_layout.setContentsMargins(0, 0, 5, 0)
+        meta_container_layout.setSpacing(0)
+        meta_container_layout.addWidget(self._meta_stack)
+        self._meta_splitter.addWidget(meta_container)
 
         # Lyrics label + search button + edit
         lyrics_bottom = QWidget()
