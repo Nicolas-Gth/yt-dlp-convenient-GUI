@@ -218,13 +218,6 @@ _launch_app() {
 }
 
 # -------------------------------------------------------------------
-# Direct launch mode (called by the desktop shortcut wrapper)
-# -------------------------------------------------------------------
-if [[ "$1" == "--launch" ]]; then
-    _launch_app
-fi
-
-# -------------------------------------------------------------------
 # Shortcut helpers
 # -------------------------------------------------------------------
 
@@ -337,11 +330,21 @@ WRAPPER_TAIL
 
 else
     # ---- Linux: .desktop entry ----
+    _legacy_shortcut_exists() {
+        [[ -f "$LEGACY_DESKTOP_FILE" ]] || [[ -f "$LEGACY_LAUNCHER" ]] || [[ -f "$LEGACY_ICON_DEST" ]]
+    }
+
     _shortcut_installed() {
-        [[ -f "$DESKTOP_FILE" ]] && [[ -f "$LAUNCHER" ]] && [[ -f "$ICON_DEST" ]]
+        if [[ -f "$DESKTOP_FILE" ]] && [[ -f "$LAUNCHER" ]] && [[ -f "$ICON_DEST" ]]; then
+            return 0
+        fi
+        _legacy_shortcut_exists
     }
 
     _shortcut_needs_repair() {
+        if _legacy_shortcut_exists; then
+            return 0
+        fi
         if [[ -f "$LAUNCHER" ]]; then
             grep -q "APP_DIR=\"${APP_DIR}\"" "$LAUNCHER" 2>/dev/null && return 1
             return 0
@@ -403,16 +406,36 @@ EOF
     }
 
     _remove_shortcut() {
-        rm -f "$DESKTOP_FILE" "$LAUNCHER"
+        rm -f "$DESKTOP_FILE" "$LAUNCHER" \
+            "$LEGACY_DESKTOP_FILE" "$LEGACY_LAUNCHER" "$LEGACY_ICON_DEST"
         for size in "${ICON_SIZES[@]}"; do
             rm -f "${ICON_DIR}/${size}x${size}/apps/${ICON_NAME}.png"
         done
+    }
+
+    _kmenuedit_unhide() {
+        true  # No-op on Linux (desktop database refresh handles it)
     }
 
     _refresh_menu() {
         update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
         command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
     }
+fi
+
+# -------------------------------------------------------------------
+# Linux: automatically migrate shortcuts from the previous app name
+# -------------------------------------------------------------------
+if [[ "$OSTYPE" != "darwin"* ]] && _legacy_shortcut_exists; then
+    _install_shortcut || true
+    _refresh_menu || true
+fi
+
+# -------------------------------------------------------------------
+# Direct launch mode (called by the desktop shortcut wrapper)
+# -------------------------------------------------------------------
+if [[ "$1" == "--launch" ]]; then
+    _launch_app
 fi
 
 # -------------------------------------------------------------------
