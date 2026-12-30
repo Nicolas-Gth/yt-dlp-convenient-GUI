@@ -52,6 +52,27 @@ def _venv_pythonw() -> str:
     return _venv_python()
 
 
+def _bundled_python() -> str | None:
+    """Return the Python interpreter bundled by the Windows installer, if any."""
+    if sys.platform != "win32":
+        return None
+    python_dir = os.path.join(SCRIPT_DIR, "python")
+    for name in ("pythonw.exe", "python.exe"):
+        candidate = os.path.join(python_dir, name)
+        if os.path.isfile(candidate):
+            return candidate
+    return None
+
+
+def _running_from_bundled_python() -> bool:
+    bundled = _bundled_python()
+    if not bundled:
+        return False
+    current = os.path.abspath(sys.executable).lower()
+    bundled_dir = os.path.abspath(os.path.dirname(bundled)).lower()
+    return current.startswith(bundled_dir)
+
+
 def _win_no_window_kwargs() -> dict:
     """Return subprocess kwargs that prevent any console window on Windows."""
     if sys.platform != "win32":
@@ -129,29 +150,38 @@ def _ensure_venv():
         venv.create(VENV_DIR, with_pip=True)
 
 
-def _pyside6_available() -> bool:
-    """Check whether PySide6 is importable inside the venv."""
+def _pyside6_available(python_exe=None) -> bool:
+    """Check whether PySide6 is importable in the target runtime."""
+    python_exe = python_exe or _venv_pythonw()
     r = subprocess.run(
-        [_venv_pythonw(), "-c", "import PySide6"],
+        [python_exe, "-c", "import PySide6"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         **_win_no_window_kwargs(),
     )
     return r.returncode == 0
 
 
-def _pip_install_pyside6():
-    """Run pip to upgrade pip and install PySide6 inside the venv."""
+def _pip_install_dependencies(python_exe=None):
+    """Run pip to install PySide6 and the project requirements."""
+    python_exe = python_exe or _venv_pythonw()
     kw = _win_no_window_kwargs()
     subprocess.run(
-        [_venv_pythonw(), "-m", "pip", "install", "--upgrade", "pip"],
+        [python_exe, "-m", "pip", "install", "--upgrade", "pip"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         **kw,
     )
     subprocess.run(
-        [_venv_pythonw(), "-m", "pip", "install", "PySide6>=6.5.0"],
+        [python_exe, "-m", "pip", "install", "PySide6>=6.5.0"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         **kw,
     )
+    requirements = os.path.join(SCRIPT_DIR, "requirements.txt")
+    if os.path.isfile(requirements):
+        subprocess.run(
+            [python_exe, "-m", "pip", "install", "-r", requirements],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            **kw,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -169,31 +199,46 @@ def main():
 
     _gui.show_splash(_bootstrap_t("startup.loading"))
 
-    _ensure_venv()
+    bundled_python = _bundled_python()
+    if bundled_python:
+        # On Windows, the installer provides a dedicated Python runtime.
+        # Use it directly instead of creating a virtual environment.
+        if not _running_from_bundled_python():
+            _gui.close_splash()
+            app_main = os.path.join(SRC_DIR, "main.py")
+            sys.exit(subprocess.call(
+                [bundled_python, app_main],
+                **_win_no_window_kwargs(),
+            ))
+        runtime_python = bundled_python
+    else:
+        _ensure_venv()
+        runtime_python = _venv_pythonw()
 
-    if not _pyside6_available():
+    if not _pyside6_available(runtime_python):
         _gui.close_splash()
         _gui.install_pyside6_with_gui(
-            _pip_install_pyside6,
+            lambda: _pip_install_dependencies(runtime_python),
             _bootstrap_t("startup.installing_pyside6"),
         )
         _gui.show_splash(_bootstrap_t("startup.loading"))
 
-    # Re-launch inside the venv if we're not already in it
-    current_exe = os.path.abspath(sys.executable).lower()
-    venv_dir_abs = os.path.abspath(VENV_DIR).lower()
-    if not current_exe.startswith(venv_dir_abs):
-        _gui.close_splash()
-        app_main = os.path.join(SRC_DIR, "main.py")
-        sys.exit(subprocess.call(
-            [_venv_pythonw(), app_main],
-            **_win_no_window_kwargs(),
-        ))
-    else:
-        sys.path.insert(0, SRC_DIR)
-        from main import main as app_main
-        _gui.close_splash()
-        app_main()
+    if not bundled_python:
+        # Re-launch inside the venv if we're not already in it
+        current_exe = os.path.abspath(sys.executable).lower()
+        venv_dir_abs = os.path.abspath(VENV_DIR).lower()
+        if not current_exe.startswith(venv_dir_abs):
+            _gui.close_splash()
+            app_main = os.path.join(SRC_DIR, "main.py")
+            sys.exit(subprocess.call(
+                [runtime_python, app_main],
+                **_win_no_window_kwargs(),
+            ))
+
+    sys.path.insert(0, SRC_DIR)
+    from main import main as app_main
+    _gui.close_splash()
+    app_main()
 
 
 if __name__ == "__main__":
