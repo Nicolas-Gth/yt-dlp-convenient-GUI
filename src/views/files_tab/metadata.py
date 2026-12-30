@@ -74,11 +74,14 @@ def _extract_title_artist(filepath):
 def _extract_template_info(filepath):
     """Extract metadata needed for folder-structure templates.
 
-    Returns a dict with keys: artist, title, album, tracknumber.
+    Returns a dict with keys: artist, title, album, tracknumber, genre, year.
     Missing values fallback to sensible defaults (same as download tab).
     """
     from mutagen.mp4 import MP4
-    info = {"artist": "", "title": "", "album": "", "tracknumber": ""}
+    info = {
+        "artist": "", "title": "", "album": "", "tracknumber": "",
+        "genre": "", "year": "",
+    }
     audio = _load_audio(filepath)
     if audio is None or audio.tags is None:
         pass
@@ -90,10 +93,16 @@ def _extract_template_info(filepath):
                 info["title"] = "; ".join(tags.get('title', []) or []).strip()
                 info["album"] = "; ".join(tags.get('album', []) or []).strip()
                 info["tracknumber"] = "; ".join(tags.get('tracknumber', []) or []).strip()
+                info["genre"] = "; ".join(tags.get('genre', []) or []).strip()
+                info["year"] = "; ".join(
+                    (tags.get('date') or tags.get('year') or [])
+                ).strip()
             elif isinstance(audio, MP4):
                 info["artist"] = (tags.get('\xa9ART', [None])[0] or "").strip()
                 info["title"] = (tags.get('\xa9nam', [None])[0] or "").strip()
                 info["album"] = (tags.get('\xa9alb', [None])[0] or "").strip()
+                info["genre"] = (tags.get('\xa9gen', [None])[0] or "").strip()
+                info["year"] = (tags.get('\xa9day', [None])[0] or "").strip()
                 trkn = tags.get('trkn')
                 if trkn and trkn[0]:
                     info["tracknumber"] = str(trkn[0][0])
@@ -101,11 +110,26 @@ def _extract_template_info(filepath):
                 info["artist"] = "; ".join(tags.get('TPE1') or []).strip()
                 info["title"] = "; ".join(tags.get('TIT2') or []).strip()
                 info["album"] = "; ".join(tags.get('TALB') or []).strip()
+                genre_frame = tags.get('TCON')
+                if genre_frame:
+                    info["genre"] = (
+                        "; ".join(str(v) for v in genre_frame.text)
+                        if hasattr(genre_frame, 'text') else str(genre_frame)
+                    ).strip()
+                year_frame = tags.get('TDRC') or tags.get('TYER')
+                if year_frame:
+                    info["year"] = (
+                        "; ".join(str(v) for v in year_frame.text)
+                        if hasattr(year_frame, 'text') else str(year_frame)
+                    ).strip()
                 trck = tags.get('TRCK')
                 if trck:
                     info["tracknumber"] = str(trck).split('/')[0].strip()
         except Exception:
             pass
+    year_match = re.search(r'\d{4}', info["year"])
+    if year_match:
+        info["year"] = year_match.group(0)
     # Fallbacks matching the download tab logic
     if not info["artist"]:
         info["artist"] = "Unknown Artist"

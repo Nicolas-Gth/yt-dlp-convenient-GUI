@@ -168,7 +168,7 @@
   "format.mp4": "Mp4",
   "format.opus": "Opus",
   "format.original": "Original",
-  "format.template_info_text": "{title} — Titre de la vidéo\n{artist} — Nom de la chaîne / artiste\n{album} — Nom de l'album (si disponible)\n{tracknumber} — N° de piste dans la playlist\n\nDate :\n{Y} — Année 4 chiffres (2026)\n{y} — Année 2 chiffres (26)\n{m} — Mois (04)\n{d} — Jour (24)\n{B} — Nom du mois (April)\n{b} — Nom abrégé du mois (Apr)\n\nHeure :\n{H} — Heure 24h (02, 17)\n{M} — Minute (17)\n{S} — Seconde (31)\n\nL'extension est ajoutée automatiquement.\nLe / crée des sous-dossiers.\n\nExemples :\n{Y}-{m}-{d} - {artist} - {title}\n→ 2026-04-24 - Artiste - Titre.mp3\n\n{d} {B} {Y} - {title}\n→ 24 April 2026 - Titre.mp3",
+  "format.template_info_text": "{title} — Titre de la vidéo\n{artist} — Nom de la chaîne / artiste\n{album} — Nom de l'album\n{tracknumber} — N° de piste dans la playlist\n{genre} — Genre\n{year} — Année 4 chiffres (2026)\n\nDate :\n{Y} — Année 4 chiffres (2026)\n{y} — Année 2 chiffres (26)\n{m} — Mois (04)\n{d} — Jour (24)\n{B} — Nom du mois (April)\n{b} — Nom abrégé du mois (Apr)\n\nHeure :\n{H} — Heure 24h (02, 17)\n{M} — Minute (17)\n{S} — Seconde (31)\n\nL'extension est ajoutée automatiquement.\nLe / crée des sous-dossiers.\n\nExemples :\n{Y}-{m}-{d} - {artist} - {title}\n→ 2026-04-24 - Artiste - Titre.mp3\n\n{d} {B} {Y} - {title}\n→ 24 April 2026 - Titre.mp3",
   "format.template_info_title": "Variables du gabarit",
   "format.template_invalid_vars": "Variables invalides dans le gabarit : {vars}",
   "format.template_label": "Gabarit du nom de fichier :",

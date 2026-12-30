@@ -168,7 +168,7 @@
   "format.mp4": "Mp4",
   "format.opus": "Opus",
   "format.original": "Original",
-  "format.template_info_text": "{title} — Videotitel\n{artist} — Kanalname / Künstler\n{album} — Albumname (falls verfügbar)\n{tracknumber} — Titelnummer in der Playlist\n — Dateiendung (mp3, mp4, opus)\n\nDatum:\n{Y} — Jahr 4-stellig (2026)\n{y} — Jahr 2-stellig (26)\n{m} — Monat (04)\n{d} — Tag (24)\n{B} — Monatsname (April)\n{b} — Abgekürzter Monat (Apr)\n\nUhrzeit:\n{H} — 24h (02, 17)\n{M} — Minute (17)\n{S} — Sekunde (31)\n\n/ erstellt Unterordner.\n\nBeispiele:\n{Y}-{m}-{d} - {artist} - {title}.\n→ 2026-04-24 - Künstler - Titel.mp3\n\n{d} {B} {Y} - {title}.\n→ 24 April 2026 - Titel.mp3",
+  "format.template_info_text": "{title} — Videotitel\n{artist} — Kanalname / Künstler\n{album} — Albumname\n{tracknumber} — Titelnummer in der Playlist\n — Dateiendung (mp3, mp4, opus)\n{genre} — Genre\n{year} — Jahr 4-stellig (2026)\n\nDatum:\n{Y} — Jahr 4-stellig (2026)\n{y} — Jahr 2-stellig (26)\n{m} — Monat (04)\n{d} — Tag (24)\n{B} — Monatsname (April)\n{b} — Abgekürzter Monat (Apr)\n\nUhrzeit:\n{H} — 24h (02, 17)\n{M} — Minute (17)\n{S} — Sekunde (31)\n\n/ erstellt Unterordner.\n\nBeispiele:\n{Y}-{m}-{d} - {artist} - {title}.\n→ 2026-04-24 - Künstler - Titel.mp3\n\n{d} {B} {Y} - {title}.\n→ 24 April 2026 - Titel.mp3",
   "format.template_info_title": "Vorlagenvariablen",
   "format.template_invalid_vars": "Ungültige Variablen in der Vorlage: {vars}",
   "format.template_label": "Dateiname-Vorlage:",

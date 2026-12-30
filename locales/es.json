@@ -168,7 +168,7 @@
   "format.mp4": "Mp4",
   "format.opus": "Opus",
   "format.original": "Original",
-  "format.template_info_text": "{title} — Título del vídeo\n{artist} — Nombre del canal / artista\n{album} — Nombre del álbum (si está disponible)\n{tracknumber} — Número de pista en la lista\n — Extensión (mp3, mp4, opus)\n\nFecha:\n{Y} — Año 4 dígitos (2026)\n{y} — Año 2 dígitos (26)\n{m} — Mes (04)\n{d} — Día (24)\n{B} — Nombre del mes (April)\n{b} — Mes abreviado (Apr)\n\nHora:\n{H} — 24h (02, 17)\n{M} — Minuto (17)\n{S} — Segundo (31)\n\n/ crea subcarpetas.\n\nEjemplos:\n{Y}-{m}-{d} - {artist} - {title}.\n→ 2026-04-24 - Artista - Título.mp3\n\n{d} {B} {Y} - {title}.\n→ 24 April 2026 - Título.mp3",
+  "format.template_info_text": "{title} — Título del vídeo\n{artist} — Nombre del canal / artista\n{album} — Nombre del álbum\n{tracknumber} — Número de pista en la lista\n — Extensión (mp3, mp4, opus)\n{genre} — Género\n{year} — Año 4 dígitos (2026)\n\nFecha:\n{Y} — Año 4 dígitos (2026)\n{y} — Año 2 dígitos (26)\n{m} — Mes (04)\n{d} — Día (24)\n{B} — Nombre del mes (April)\n{b} — Mes abreviado (Apr)\n\nHora:\n{H} — 24h (02, 17)\n{M} — Minuto (17)\n{S} — Segundo (31)\n\n/ crea subcarpetas.\n\nEjemplos:\n{Y}-{m}-{d} - {artist} - {title}.\n→ 2026-04-24 - Artista - Título.mp3\n\n{d} {B} {Y} - {title}.\n→ 24 April 2026 - Título.mp3",
   "format.template_info_title": "Variables de la plantilla",
   "format.template_invalid_vars": "Variables no válidas en la plantilla: {vars}",
   "format.template_label": "Plantilla de nombre de archivo:",

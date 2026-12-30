@@ -168,7 +168,7 @@
   "format.mp4": "Mp4",
   "format.opus": "Opus",
   "format.original": "Original",
-  "format.template_info_text": "{title} — Video title\n{artist} — Channel name / artist\n{album} — Album name (if available)\n{tracknumber} — Track number in playlist\n — Extension (mp3, mp4, opus)\n\nDate:\n{Y} — 4-digit year (2026)\n{y} — 2-digit year (26)\n{m} — Month (04)\n{d} — Day (24)\n{B} — Full month name (April)\n{b} — Abbreviated month (Apr)\n\nTime:\n{H} — 24-hour (02, 17)\n{M} — Minute (17)\n{S} — Second (31)\n\nUse / to create subdirectories.\n\nExamples:\n{Y}-{m}-{d} - {artist} - {title}.\n→ 2026-04-24 - ArtistName - SongTitle.mp3\n\n{d} {B} {Y} - {title}.\n→ 24 April 2026 - SongTitle.mp3",
+  "format.template_info_text": "{title} — Video title\n{artist} — Channel name / artist\n{album} — Album name\n{tracknumber} — Track number in playlist\n — Extension (mp3, mp4, opus)\n{genre} — Genre\n{year} — 4-digit year (2026)\n\nDate:\n{Y} — 4-digit year (2026)\n{y} — 2-digit year (26)\n{m} — Month (04)\n{d} — Day (24)\n{B} — Full month name (April)\n{b} — Abbreviated month (Apr)\n\nTime:\n{H} — 24-hour (02, 17)\n{M} — Minute (17)\n{S} — Second (31)\n\nUse / to create subdirectories.\n\nExamples:\n{Y}-{m}-{d} - {artist} - {title}.\n→ 2026-04-24 - ArtistName - SongTitle.mp3\n\n{d} {B} {Y} - {title}.\n→ 24 April 2026 - SongTitle.mp3",
   "format.template_info_title": "Template Variables",
   "format.template_invalid_vars": "Invalid variables in template: {vars}",
   "format.template_label": "Filename template:",
