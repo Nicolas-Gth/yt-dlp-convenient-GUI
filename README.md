@@ -10,67 +10,28 @@
   </p>
 </div>
 
-Libretto is a desktop library manager for your audio collection, with a secondary
-download tab backed by yt-dlp and Soulseek.
+Libretto is a desktop library manager for your media collection, with a download tab backed by yt-dlp and Soulseek.
 
 ## Preview
 <p align="center">
-  <img alt="editing a track in the library" src="https://github.com/user-attachments/assets/3d6a077f-5c6d-4511-9acb-1ec7c60f4284" width="40%" align="middle"/>
+  <img alt="library tab" src="https://github.com/user-attachments/assets/da441416-fdfe-43a6-bd94-3f6dc8d79946" width="45%" align="middle"/>
 
-  <img src="https://github.com/user-attachments/assets/867aa06b-e105-448e-b754-bbf8632fb8f2" width="50%" align="middle"/>
+  <img alt="downloader tab" src="https://github.com/user-attachments/assets/6084047d-1291-4777-b9ee-2010c35fb514" width="45%" align="middle"/>
 </p>
 
 ## Features
 
-### Library (main tab)
-- Browse and manage the audio files in your library folder
-- Edit metadata, cover art, and synchronized lyrics (LRC) directly in the app
-- Batch identification of missing tags, covers, and lyrics
-- Audio normalization for consistent playback volume
-- Reorganize files with a configurable folder/filename structure
-- Built-in player for previewing tracks
+### Library
+- Browse and manage the audio files in your library folder.
+- Edit metadata and do batch identification of missing tags, covers, and lyrics.
+- Audio normalization for consistent playback volume.
+- Reorganize files with a configurable folder/filename structure.
+- Built-in media player.
 
-### Downloads (secondary tab)
-- Download media in your preferred quality, bitrate, and format (MP4, MP3, Opus, or keep the original FLAC)
-- Soulseek as an alternative source, with the same metadata/cover/lyrics pipeline as yt-dlp
-- Advanced metadata search: automatically fetches and embeds rich track info (artist, album, cover art, etc.)
-- Synchronized lyrics search: embeds time-synced lyrics (LRC) directly into downloaded files
-- Remembers settings
+### Downloads
+- Download media in your preferred quality, bitrate, and format (MP4, MP3, Opus, or keep the original FLAC) from YouTube or Soulseek.
+- Automatically fetches track info and lyrics.
 - Warns you if videos from your playlist are no longer accessible, private or age-restricted so you can search for an alternative or set a cookies file.
-
-## Soulseek
-
-Soulseek appears as a second source in the Download tab. It is powered by
-[slskd](https://github.com/slskd/slskd), started automatically as a local
-sidecar:
-
-- On first use, the matching slskd binary (~52 MB) is downloaded from the
-  official GitHub releases and verified with its SHA-256 digest. It is stored in
-  the per-user data directory, never in the project folder.
-- You do **not** need to register anywhere: open *Settings → Soulseek settings*, pick a
-  free username and a password, and the account is created automatically on the
-  first connection. Keep that password safe — Soulseek has no e-mail recovery.
-- Sharing a folder is optional but recommended (fewer queue rejections).
-- Search results list audio files only; multi-selection downloads an album
-  in track order.
-- Downloaded files keep their original format (FLAC is supported by default)
-  and go through the same conversion, tag, cover, lyrics and normalization
-  pipeline as yt-dlp downloads.
-
-Soulseek is a peer-to-peer network. You are responsible for what you download
-and share, and for respecting the laws that apply to you.
-
-## Configuration
-
-Settings are stored in the standard per-user directory:
-
-- Linux: `~/.config/libretto/libretto-config.json`
-- macOS: `~/Library/Application Support/libretto/`
-- Windows: `%APPDATA%\libretto\`
-
-When upgrading from the former app name, the old `yt-dlp-convenient-gui`
-directories and `yt-dlp-gui-config.json` files are migrated automatically on
-first launch.
 
 ## Installation
 
