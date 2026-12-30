@@ -106,6 +106,16 @@ def _find_best_python() -> str | None:
     return None
 
 
+def _running_from_venv() -> bool:
+    """Return True when the current process is running from our venv."""
+    current = os.path.abspath(sys.executable).lower()
+    venv_dir = os.path.abspath(VENV_DIR).lower()
+    try:
+        return os.path.commonpath([current, venv_dir]) == venv_dir
+    except ValueError:
+        return False
+
+
 def _venv_python_version_ok() -> bool:
     """Check that the venv Python runs and is 3.10+.
 
@@ -115,12 +125,20 @@ def _venv_python_version_ok() -> bool:
     """
     vpy = _venv_python()
     if not os.path.isfile(vpy):
-        return True  # no venv yet — will be created fresh
+        # A partially damaged Windows venv may still have pythonw.exe.
+        vpy = _venv_pythonw()
+        if not os.path.isfile(vpy):
+            return True  # no venv yet — will be created fresh
     try:
         r = subprocess.run(
             [vpy, "-c", "import sys; print(sys.version_info >= (3,10))"],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True, text=True, timeout=20,
+            **_win_no_window_kwargs(),
         )
+    except subprocess.TimeoutExpired:
+        # A slow startup (e.g. antivirus scan after an update) does not mean
+        # the venv is broken — never destroy it in that case.
+        return True
     except Exception:
         return False
     return r.returncode == 0 and r.stdout.strip() == "True"
@@ -133,8 +151,17 @@ def _ensure_venv():
     too old. On any platform, an existing venv whose interpreter no longer
     runs (e.g. after a system Python upgrade) is recreated.
     """
-    if os.path.isfile(_venv_python()):
+    has_python = os.path.isfile(_venv_python())
+    has_pythonw = (
+        sys.platform == "win32"
+        and os.path.isfile(os.path.join(VENV_DIR, "Scripts", "pythonw.exe"))
+    )
+    if has_python or has_pythonw:
         if _venv_python_version_ok():
+            return
+        # Never delete the venv while this process is running from it:
+        # Windows would leave a half-deleted environment behind.
+        if _running_from_venv():
             return
         # Broken or outdated venv — remove it and rebuild it below.
         shutil.rmtree(VENV_DIR, ignore_errors=True)
@@ -151,20 +178,44 @@ def _ensure_venv():
 
 
 def _pyside6_available(python_exe=None) -> bool:
-    """Check whether PySide6 is importable in the target runtime."""
+    """Check whether a working PySide6 (with QtWidgets) is importable."""
     python_exe = python_exe or _venv_pythonw()
     r = subprocess.run(
-        [python_exe, "-c", "import PySide6"],
+        [python_exe, "-c", "import PySide6.QtWidgets"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         **_win_no_window_kwargs(),
     )
     return r.returncode == 0
 
 
+def _ensure_pip(python_exe: str) -> bool:
+    """Make sure pip is usable in the target runtime, bootstrapping if missing."""
+    kw = _win_no_window_kwargs()
+    probe = subprocess.run(
+        [python_exe, "-m", "pip", "--version"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        **kw,
+    )
+    if probe.returncode == 0:
+        return True
+    subprocess.run(
+        [python_exe, "-m", "ensurepip", "--upgrade"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        **kw,
+    )
+    return subprocess.run(
+        [python_exe, "-m", "pip", "--version"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        **kw,
+    ).returncode == 0
+
+
 def _pip_install_dependencies(python_exe=None):
     """Run pip to install PySide6 and the project requirements."""
     python_exe = python_exe or _venv_pythonw()
     kw = _win_no_window_kwargs()
+    if not _ensure_pip(python_exe):
+        return
     subprocess.run(
         [python_exe, "-m", "pip", "install", "--upgrade", "pip"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
