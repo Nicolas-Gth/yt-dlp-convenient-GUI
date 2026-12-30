@@ -26,6 +26,8 @@ class EventHandlersMixin:
         self._widgets_locked = True
         for w in (self.url_entry, self.path_entry, self.quality_menu):
             w.setEnabled(False)
+        if hasattr(self, '_files_path_entry'):
+            self._files_path_entry.setEnabled(False)
         for w in (self.mp3_radio, self.mp4_radio, self.opus_radio,
                   self.no_playlist_radio, self.yes_playlist_radio,
                   self.normalize_check, self.enrich_check):
@@ -39,12 +41,19 @@ class EventHandlersMixin:
             self.template_entry.setEnabled(False)
         if hasattr(self, 'template_presets'):
             self.template_presets.setEnabled(False)
+        for name in ('source_youtube_radio', 'source_soulseek_radio', 'search_entry', 'search_button',
+                     'soulseek_results_table'):
+            widget = getattr(self, name, None)
+            if widget is not None:
+                widget.setEnabled(False)
 
     def enable_interactive_widgets(self):
         """Re-enable all interactive widgets after download."""
         self._widgets_locked = False
         for w in (self.url_entry, self.path_entry, self.quality_menu):
             w.setEnabled(True)
+        if hasattr(self, '_files_path_entry'):
+            self._files_path_entry.setEnabled(True)
         for w in (self.mp3_radio, self.mp4_radio, self.opus_radio,
                   self.no_playlist_radio, self.yes_playlist_radio,
                   self.normalize_check, self.enrich_check):
@@ -58,6 +67,11 @@ class EventHandlersMixin:
             self.template_entry.setEnabled(True)
         if hasattr(self, 'template_presets'):
             self.template_presets.setEnabled(True)
+        for name in ('source_youtube_radio', 'source_soulseek_radio', 'search_entry', 'search_button',
+                     'soulseek_results_table'):
+            widget = getattr(self, name, None)
+            if widget is not None:
+                widget.setEnabled(True)
 
     # ------------------------------------------------------------------
     # Stop / download-again
@@ -69,10 +83,8 @@ class EventHandlersMixin:
             self.stop_button.setEnabled(False)
             self.stop_button.setText(t("button.stopping"))
             self.stop_button.setIcon(QIcon())
-            self.stop_button.setStyleSheet("""
-                QPushButton { background-color: #666666; color: white; border: none;
-                border-radius: 4px; padding: 8px 16px; }
-            """)
+            from utils.theme_utils import disabled_button_style
+            self.stop_button.setStyleSheet(disabled_button_style())
         if self.on_stop_callback:
             self.on_stop_callback()
 
@@ -172,7 +184,8 @@ class EventHandlersMixin:
             normalize_volume=self.normalize_check.isChecked(),
             normalize_target=self._get_normalize_target(),
             enrich_metadata=self.enrich_check.isChecked(),
-            output_template=self.template_entry.text().strip() if hasattr(self, 'template_entry') else ""
+            output_template=self.template_entry.text().strip() if hasattr(self, 'template_entry') else "",
+            source=self.get_selected_source()
         )
 
     def _get_current_bitrate(self) -> str:
@@ -204,6 +217,12 @@ class EventHandlersMixin:
         self._save_preferences()
         if self.on_format_change_callback:
             self.on_format_change_callback("opus")
+
+    def _on_original_selected(self):
+        self.switch_to_bitrate_menu()
+        self._save_preferences()
+        if self.on_format_change_callback:
+            self.on_format_change_callback("original")
 
     def _on_playlist_selected(self):
         self.show_playlist_options()
@@ -242,6 +261,11 @@ class EventHandlersMixin:
         """Handle prevent sleep menu action toggle."""
         from utils import settings_manager
         settings_manager.set_setting("prevent_sleep", checked)
+
+    def _on_disable_animations_toggled(self, checked):
+        """Handle disable animations menu action toggle."""
+        from utils import settings_manager
+        settings_manager.set_setting("disable_animations", checked)
 
     def _on_experimental_toggled(self, checked):
         """Handle experimental version menu action toggle."""

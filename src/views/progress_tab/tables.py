@@ -1,13 +1,13 @@
 from PySide6.QtWidgets import (
     QVBoxLayout, QHBoxLayout, QLabel, QGroupBox,
-    QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView, QSplitter, QWidget
+    QTableWidgetItem, QAbstractItemView, QSplitter, QWidget
 )
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QFont
 
 from utils.i18n_utils import t
 
-from views.common.table_widgets import CopyableTableWidget
+from views.common.table_widgets import AppTableWidget
 
 
 class ProgressTablesMixin:
@@ -61,30 +61,23 @@ class ProgressTablesMixin:
             skipped_layout = QVBoxLayout(self._skipped_group)
             skipped_layout.setContentsMargins(5, 10, 5, 8)
 
-            self._skipped_table = CopyableTableWidget()
-            self._skipped_table.setColumnCount(4)
+            self._skipped_table = AppTableWidget(
+                0, 4,
+                settings_key="skipped_table_column_widths",
+                default_widths=(28, 170, 230, 200),
+                min_widths={column: 40 for column in range(1, 4)},
+                fixed_widths={0: 28},
+                minimum_width=40,
+                stretch_last=True,
+            )
             self._skipped_table.setHorizontalHeaderLabels([
-                "#",
+                t("progress.table.number"),
                 t("progress.table.artist"),
                 t("progress.table.title"),
                 t("progress.table.reason"),
             ])
-            self._skipped_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
             self._skipped_table.setSelectionMode(QAbstractItemView.ExtendedSelection)
-            self._skipped_table.verticalHeader().setVisible(False)
-            self._skipped_table.setShowGrid(False)
-            self._skipped_table.setStyleSheet(
-                "QTableWidget { border: none; background: transparent; }"
-                "QTableWidget QTableCornerButton::section { background: transparent; }"
-                "QHeaderView { background: transparent; font-weight: normal; }"
-                "QHeaderView::section { border: none; border-bottom: 1px solid palette(mid); background: transparent; font-weight: normal; }"
-            )
-            header = self._skipped_table.horizontalHeader()
-            header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
-            header.setSectionResizeMode(1, QHeaderView.Stretch)
-            header.setSectionResizeMode(2, QHeaderView.Stretch)
-            header.setSectionResizeMode(3, QHeaderView.Stretch)
-            header.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+            self._skipped_table.restore_column_widths()
 
             skipped_layout.addWidget(self._skipped_table, 1)
             splitter = self._get_or_create_tables_splitter()
@@ -144,30 +137,23 @@ class ProgressTablesMixin:
             norm_layout = QVBoxLayout(self.normalize_outer_frame)
             norm_layout.setContentsMargins(5, 10, 5, 8)
 
-            self._normalize_table = CopyableTableWidget(0, 6)
+            self._normalize_table = AppTableWidget(
+                0, 6,
+                settings_key="downloaded_table_column_widths",
+                default_widths=(28, 170, 230, 110, 100, 110),
+                min_widths={column: 40 for column in range(1, 6)},
+                fixed_widths={0: 28},
+                minimum_width=40,
+                stretch_last=True,
+            )
             self._normalize_table.setHorizontalHeaderLabels(
                 [t("progress.table.number"), t("progress.table.artist"), t("progress.table.title"),
                  t("progress.table.metadatas"), t("progress.table.lyrics"), t("progress.table.norm")]
             )
-            self._normalize_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
             self._normalize_table.setSelectionMode(QAbstractItemView.ExtendedSelection)
-            self._normalize_table.verticalHeader().setVisible(False)
-            self._normalize_table.setShowGrid(False)
-            self._normalize_table.setStyleSheet(
-                "QTableWidget { border: none; background: transparent; }"
-                "QTableWidget QTableCornerButton::section { background: transparent; }"
-                "QHeaderView { background: transparent; font-weight: normal; }"
-                "QHeaderView::section { border: none; border-bottom: 1px solid palette(mid); background: transparent; font-weight: normal; }"
-            )
-
-            header = self._normalize_table.horizontalHeader()
-            header.setSectionResizeMode(0, QHeaderView.ResizeToContents)  # #
-            header.setSectionResizeMode(1, QHeaderView.Stretch)          # Artist
-            header.setSectionResizeMode(2, QHeaderView.Stretch)          # Title
-            header.setSectionResizeMode(3, QHeaderView.Stretch)          # Metadatas
-            header.setSectionResizeMode(4, QHeaderView.Stretch)          # Lyrics
-            header.setSectionResizeMode(5, QHeaderView.Stretch)          # Norm.
-            header.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+            self._normalize_table.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+            self._normalize_table.setSortingEnabled(False)
+            self._normalize_table.restore_column_widths()
 
             norm_layout.addWidget(self._normalize_table, 1)
             splitter = self._get_or_create_tables_splitter()

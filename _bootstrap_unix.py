@@ -17,7 +17,7 @@ def _osascript_progress(msg, pip_install_fn):
     """
     dialog = subprocess.Popen(
         ["osascript", "-e",
-         f'display dialog "{msg}" with title "yt-dlp Convenient GUI" '
+         f'display dialog "{msg}" with title "Libretto" '
          'buttons {"Fermer"} giving up after 3600'],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
@@ -45,7 +45,7 @@ def install_pyside6_with_gui(pip_install_fn, msg):
         dialog = subprocess.Popen(
             [
                 "zenity", "--progress", "--pulsate", "--no-cancel", "--auto-close",
-                "--title=yt-dlp Convenient GUI",
+                "--title=Libretto",
                 "--text=" + msg,
                 "--width=360",
             ],

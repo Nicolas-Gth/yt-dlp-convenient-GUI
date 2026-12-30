@@ -1,20 +1,50 @@
+from pathlib import Path
+
 from PySide6.QtWidgets import (
-    QVBoxLayout, QHBoxLayout, QWidget, QTableWidget, QTableWidgetItem,
+    QVBoxLayout, QHBoxLayout, QWidget, QTableWidget,
     QHeaderView, QAbstractItemView, QFrame, QSplitter, QLabel,
-    QSizePolicy, QGroupBox, QPushButton, QSlider, QTextEdit,
-    QLineEdit, QComboBox, QMessageBox, QCheckBox, QMenu, QStackedWidget, QStyle
+    QSizePolicy, QGroupBox, QPushButton,
+    QLineEdit, QMenu, QStackedWidget
 )
-from PySide6.QtGui import QIcon
-from PySide6.QtCore import Qt, QTimer, QFileSystemWatcher, QSize
+from PySide6.QtCore import Qt, QFileSystemWatcher, QSize
 from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
 from PySide6.QtMultimediaWidgets import QVideoWidget
 
-from config import INFO_ICON_PATH
 from utils.i18n_utils import t
-from utils.theme_utils import is_dark_mode
 from utils.settings_utils import settings_manager
+from utils.theme_utils import themed_icon
 
-from .widgets import _ArtworkLabel, _SeekSlider, _ArtworkWrapper, _ArtworkEditable
+from .artwork import _ArtworkWrapper, _ArtworkEditable
+from .layouts import _FlowLayout, _ResponsiveRowLayout, _RightGroupRowLayout
+from .widgets import _SeekSlider, _LyricsEdit
+from ..common.splitter_state import PersistedSplitter
+from ..common.table_widgets import AppTableWidget
+
+
+def _silence_qt_ffmpeg_logs():
+    """Raise FFmpeg's log level to errors so media metadata dumps stay quiet.
+
+    Called after Qt has loaded its FFmpeg multimedia plugin and the bundled
+    libavutil, since the plugin resets the log level when initialising.
+    """
+    import ctypes
+    import PySide6
+
+    qt_root = Path(PySide6.__file__).resolve().parent / "Qt"
+    candidates = []
+    for subdir in ("lib", "bin", "plugins/multimedia"):
+        directory = qt_root / subdir
+        if not directory.is_dir():
+            continue
+        for pattern in ("libavutil.so*", "libavutil*.dylib", "avutil*.dll"):
+            candidates.extend(sorted(directory.glob(pattern)))
+    for path in candidates:
+        try:
+            lib = ctypes.CDLL(str(path))
+            lib.av_log_set_level(16)  # AV_LOG_ERROR
+            return
+        except (OSError, AttributeError):
+            continue
 
 
 class FilesSetupMixin:
@@ -29,6 +59,11 @@ class FilesSetupMixin:
 
         splitter = QSplitter(Qt.Horizontal)
         splitter.setChildrenCollapsible(False)
+        self._files_splitter = splitter
+        self._files_splitter_restored = False
+        self._files_splitter_state = PersistedSplitter(
+            splitter, "files_splitter_sizes", owner=self
+        )
 
         # ── Left: file table ──
         left = QWidget()
@@ -36,102 +71,66 @@ class FilesSetupMixin:
         left_layout.setContentsMargins(8, 8, 4, 8)
         left_layout.setSpacing(0)
 
-        # ── Operations group (batch + structure) ──
+        # ── Download folder selector (linked with the download tab) ──
+        path_group = QGroupBox(t("files.selected_folder"))
+        self._files_path_box = path_group
+        path_box_layout = QVBoxLayout(path_group)
+        path_box_layout.setContentsMargins(5, 10, 5, 10)
+        path_box_layout.setSpacing(0)
+
+        path_row = QHBoxLayout()
+        path_row.setContentsMargins(0, 0, 0, 0)
+        self._files_path_entry = QLineEdit()
+        self._files_path_entry.setReadOnly(True)
+        self._files_path_entry.setCursor(Qt.PointingHandCursor)
+        self._files_path_entry.setText(self.path_entry.text())
+        if not self._files_path_entry.text():
+            self._files_path_entry.setPlaceholderText(t("path.placeholder"))
+        self._files_path_entry.mousePressEvent = lambda e: self._on_browse_click()
+        path_row.addWidget(self._files_path_entry, 1)
+        path_box_layout.addLayout(path_row)
+        left_layout.addWidget(path_group)
+
+        # ── Operations group ──
         operations_group = QGroupBox(t("files.operations_title"))
         self._files_operations_group = operations_group
         operations_layout = QVBoxLayout(operations_group)
         operations_layout.setContentsMargins(5, 10, 5, 8)
         operations_layout.setSpacing(8)
 
-        # Batch identification button row
-        batch_row = QHBoxLayout()
-        batch_row.setSpacing(6)
+        # Batch identification button row (wraps when narrow)
+        batch_row_widget = QWidget()
+        batch_row = _FlowLayout(batch_row_widget, spacing=6)
+        batch_row.setContentsMargins(0, 0, 0, 0)
         self._files_batch_btn = QPushButton(t("batch.button"))
         self._files_batch_btn.setCursor(Qt.PointingHandCursor)
-        batch_icon = "assets/ui/search-icon-light.svg" if is_dark_mode() else "assets/ui/search-icon-dark.svg"
-        self._files_batch_btn.setIcon(QIcon(batch_icon))
+        self._files_batch_btn.setIcon(themed_icon("search"))
         self._files_batch_btn.setIconSize(QSize(16, 16))
         self._files_batch_btn.clicked.connect(self._on_batch_identify)
         batch_row.addWidget(self._files_batch_btn)
 
         self._files_normalize_btn = QPushButton(t("files.normalize_volume"))
         self._files_normalize_btn.setCursor(Qt.PointingHandCursor)
-        normalize_icon = QIcon.fromTheme("audio-volume-high")
-        if normalize_icon.isNull():
-            normalize_icon = QIcon.fromTheme("multimedia-volume-control")
-        self._files_normalize_btn.setIcon(normalize_icon)
+        self._files_normalize_btn.setIcon(themed_icon("normalize"))
         self._files_normalize_btn.setIconSize(QSize(16, 16))
         self._files_normalize_btn.clicked.connect(self._on_normalize_files)
         batch_row.addWidget(self._files_normalize_btn)
 
         self._files_remove_empty_btn = QPushButton(t("files.remove_empty_folders"))
         self._files_remove_empty_btn.setCursor(Qt.PointingHandCursor)
-        self._files_remove_empty_btn.setIcon(self.style().standardIcon(QStyle.SP_TrashIcon))
+        self._files_remove_empty_btn.setIcon(themed_icon("delete"))
         self._files_remove_empty_btn.setIconSize(QSize(16, 16))
         self._files_remove_empty_btn.clicked.connect(self._on_remove_empty_folders)
         batch_row.addWidget(self._files_remove_empty_btn)
 
-        batch_row.addStretch()
-        operations_layout.addLayout(batch_row)
+        self._files_restructure_folder_btn = QPushButton(t("files.restructure_folder"))
+        self._files_restructure_folder_btn.setCursor(Qt.PointingHandCursor)
+        self._files_restructure_folder_btn.setIcon(themed_icon("rename"))
+        self._files_restructure_folder_btn.setIconSize(QSize(16, 16))
+        self._files_restructure_folder_btn.clicked.connect(self._on_restructure_folder)
+        batch_row.addWidget(self._files_restructure_folder_btn)
 
-        # ── Structure group (inside operations group) ──
-        structure_group = QGroupBox(t("files.structure_title"))
-        self._files_structure_group = structure_group
-        structure_layout = QVBoxLayout(structure_group)
-        structure_layout.setContentsMargins(5, 10, 5, 8)
-        structure_layout.setSpacing(6)
-
-        structure_row = QHBoxLayout()
-        structure_row.setSpacing(6)
-
-        default_template = settings_manager.get_setting("last_output_template", "")
-        self._files_template_entry = QLineEdit(default_template or "{artist} - {title}")
-        self._files_template_entry.setPlaceholderText(t("format.template_placeholder"))
-
-        self._files_template_presets = QComboBox()
-        self._files_template_presets.setCursor(Qt.PointingHandCursor)
-        _TEMPLATE_PRESETS = [
-            ("{artist} - {title}",          "format.template_preset_default"),
-            ("{Y}-{m}-{d} - {artist} - {title}", "format.template_preset_date_artist"),
-            ("{Y}{m}{d}_{H}{M}{S}_{title}", "format.template_preset_date_time"),
-            ("{tracknumber} - {artist} - {title}", "format.template_preset_track_artist"),
-            ("{artist}/{album}/{artist} - {title}", "format.template_preset_artist_album"),
-            ("{artist}/{album}/{tracknumber} - {title}", "format.template_preset_album_track"),
-            ("{title}",                      "format.template_preset_simple"),
-        ]
-        for template_val, label_key in _TEMPLATE_PRESETS:
-            self._files_template_presets.addItem(t(label_key), template_val)
-        self._files_template_presets.addItem(t("format.template_preset_custom"), None)
-        self._files_template_presets.currentIndexChanged.connect(self._on_files_template_preset_changed)
-
-        if default_template:
-            for i in range(self._files_template_presets.count()):
-                if self._files_template_presets.itemData(i) == default_template:
-                    self._files_template_presets.blockSignals(True)
-                    self._files_template_presets.setCurrentIndex(i)
-                    self._files_template_presets.blockSignals(False)
-                    break
-
-        self._files_template_info_btn = QPushButton()
-        self._files_template_info_btn.setIcon(QIcon(INFO_ICON_PATH))
-        self._files_template_info_btn.setIconSize(QSize(14, 14))
-        self._files_template_info_btn.setFlat(True)
-        self._files_template_info_btn.setCursor(Qt.PointingHandCursor)
-        self._files_template_info_btn.setFixedSize(20, 20)
-        self._files_template_info_btn.clicked.connect(
-            lambda: QMessageBox.information(self, t("format.template_info_title"), t("format.template_info_text"))
-        )
-
-        self._files_apply_format_btn = QPushButton(t("files.apply_format"))
-        self._files_apply_format_btn.setCursor(Qt.PointingHandCursor)
-        self._files_apply_format_btn.clicked.connect(self._on_apply_format_clicked)
-
-        structure_row.addWidget(self._files_template_entry, 1)
-        structure_row.addWidget(self._files_template_presets)
-        structure_row.addWidget(self._files_template_info_btn)
-        structure_row.addWidget(self._files_apply_format_btn)
-        structure_layout.addLayout(structure_row)
-        operations_layout.addWidget(structure_group)
+        operations_layout.addWidget(batch_row_widget)
         left_layout.addWidget(operations_group)
 
         files_group = QGroupBox("")
@@ -139,15 +138,15 @@ class FilesSetupMixin:
         files_layout = QVBoxLayout(files_group)
         files_layout.setContentsMargins(5, 10, 5, 8)
 
-        # Search bar + column selector above the file table
-        search_row = QHBoxLayout()
+        # Search bar + column selector above the file table (wraps when narrow)
+        search_row_widget = QWidget()
+        search_row = _ResponsiveRowLayout(search_row_widget, spacing=6)
         search_row.setContentsMargins(0, 0, 0, 0)
-        search_row.setSpacing(6)
         self._files_search = QLineEdit()
         self._files_search.setPlaceholderText(t("files.search_placeholder"))
         self._files_search.setClearButtonEnabled(True)
         self._files_search.textChanged.connect(self._on_files_search_changed)
-        search_row.addWidget(self._files_search, 1)
+        search_row.addWidget(self._files_search)
         self._files_columns_btn = QPushButton(t("files.columns_label"))
         self._files_columns_btn.setCursor(Qt.PointingHandCursor)
         menu = QMenu(self._files_columns_btn)
@@ -162,14 +161,18 @@ class FilesSetupMixin:
 
         self._files_refresh_btn = QPushButton(t("files.refresh"))
         self._files_refresh_btn.setCursor(Qt.PointingHandCursor)
-        self._files_refresh_btn.setIcon(QIcon(
-            "assets/ui/refresh-icon-light.svg" if is_dark_mode() else "assets/ui/refresh-icon-dark.svg"
-        ))
+        self._files_refresh_btn.setIcon(themed_icon("refresh"))
         self._files_refresh_btn.clicked.connect(self.refresh_files_list)
         search_row.addWidget(self._files_refresh_btn)
-        files_layout.addLayout(search_row)
+        files_layout.addWidget(search_row_widget)
 
-        self._files_table = QTableWidget(0, 10)
+        self._files_table = AppTableWidget(
+            0, 10,
+            settings_key="files_table_column_widths",
+            min_widths={7: 70, 8: 110},
+            minimum_width=60,
+            stretch_last=True,
+        )
         self._files_table.setHorizontalHeaderLabels([
             t("files.filename"),
             t("files.title"),
@@ -182,29 +185,9 @@ class FilesSetupMixin:
             t("files.size"),
             t("files.modified"),
         ])
-        self._files_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._files_table.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self._files_table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self._files_table.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
-        self._files_table.verticalHeader().setVisible(False)
-        self._files_table.setShowGrid(True)
-        self._files_table.setFrameShape(QFrame.NoFrame)
-        self._files_table.setStyleSheet(
-            "QTableWidget { border: none; background: palette(base); gridline-color: palette(mid); }"
-            "QTableWidget QTableCornerButton::section { background: palette(window); border: none; border-right: 1px solid palette(mid); border-bottom: 1px solid palette(mid); }"
-            "QHeaderView { background: transparent; font-weight: normal; }"
-            "QHeaderView::section {"
-            "  border: none; border-right: 1px solid palette(mid); border-bottom: 1px solid palette(mid);"
-            "  background: palette(window); font-weight: normal;"
-            "}"
-        )
         hdr = self._files_table.horizontalHeader()
-        hdr.setMinimumSectionSize(60)
-        for i in range(10):
-            hdr.setSectionResizeMode(i, QHeaderView.Interactive)
-        hdr.setStretchLastSection(True)
-        hdr.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        hdr.sectionResized.connect(self._on_section_resized)
         hdr.sortIndicatorChanged.connect(self._save_sort_column)
         self._files_table.itemSelectionChanged.connect(self._on_file_selected)
         self._files_table.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -218,7 +201,14 @@ class FilesSetupMixin:
             _h_scroll.setValue(h)
         self._files_table.scrollTo = _no_h_scroll
         self._apply_column_visibility()
-        files_layout.addWidget(self._files_table, 1)
+
+        self._files_stack = QStackedWidget()
+        self._files_loading_label = QLabel(t("files.loading"))
+        self._files_loading_label.setAlignment(Qt.AlignCenter)
+        self._files_loading_label.setStyleSheet("QLabel { color: palette(dark); }")
+        self._files_stack.addWidget(self._files_loading_label)
+        self._files_stack.addWidget(self._files_table)
+        files_layout.addWidget(self._files_stack, 1)
         left_layout.addWidget(files_group, 1)
         splitter.addWidget(left)
 
@@ -230,16 +220,23 @@ class FilesSetupMixin:
 
         detail_group = QGroupBox(t("metadata.group_title"))
         self._detail_group = detail_group
+        # Let the long multi-selection title not alter the panel minimum width.
+        detail_group.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         detail_layout = QVBoxLayout(detail_group)
         detail_layout.setContentsMargins(0, 5, 0, 0)
 
         self._files_artwork = _ArtworkEditable()
         self._files_artwork.edit_requested.connect(self._on_edit_artwork_clicked)
         self._current_detail_filepath = None
+        self._multi_filepaths = []
+        self._multi_detail_cache = {}
+        self._multi_scan_token = 0
+        self._multi_worker = None
 
         # Audio/video player
         self._audio_output = QAudioOutput()
         self._media_player = QMediaPlayer()
+        _silence_qt_ffmpeg_logs()
         self._media_player.setAudioOutput(self._audio_output)
         self._video_widget = QVideoWidget()
         self._video_widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
@@ -271,7 +268,12 @@ class FilesSetupMixin:
         self._total_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self._total_label.setStyleSheet("QLabel { color: palette(dark); font-size: 11px; padding: 0; margin: 0; }")
 
-        player_bar = QHBoxLayout()
+        self._player_bar_widget = QWidget()
+        player_policy = self._player_bar_widget.sizePolicy()
+        player_policy.setVerticalPolicy(QSizePolicy.Fixed)
+        player_policy.setRetainSizeWhenHidden(True)
+        self._player_bar_widget.setSizePolicy(player_policy)
+        player_bar = QHBoxLayout(self._player_bar_widget)
         player_bar.setContentsMargins(0, 0, 0, 0)
         player_bar.setSpacing(3)
         player_bar.addWidget(self._play_btn)
@@ -281,17 +283,25 @@ class FilesSetupMixin:
 
         self._edit_btn_bar = QWidget()
         self._edit_btn_bar.hide()
-        ebl = QHBoxLayout(self._edit_btn_bar)
+        ebl = _RightGroupRowLayout(self._edit_btn_bar, spacing=6)
         ebl.setContentsMargins(0, 0, 0, 0)
-        ebl.setSpacing(6)
+        left_actions = QWidget()
+        left_actions_layout = _FlowLayout(left_actions, spacing=6)
+        left_actions_layout.setContentsMargins(0, 0, 0, 0)
         self._identify_btn = QPushButton(t("button.identify"))
         self._identify_btn.setCursor(Qt.PointingHandCursor)
-        identify_icon = "assets/ui/search-icon-light.svg" if is_dark_mode() else "assets/ui/search-icon-dark.svg"
-        self._identify_btn.setIcon(QIcon(identify_icon))
+        self._identify_btn.setIcon(themed_icon("search"))
         self._identify_btn.setIconSize(QSize(16, 16))
         self._identify_btn.clicked.connect(self._on_identify_metadata)
-        ebl.addWidget(self._identify_btn)
-        ebl.addStretch()
+        left_actions_layout.addWidget(self._identify_btn)
+        self._number_tracks_btn = QPushButton(t("files.number_tracks"))
+        self._number_tracks_btn.setCursor(Qt.PointingHandCursor)
+        self._number_tracks_btn.setIcon(themed_icon("list-ordered"))
+        self._number_tracks_btn.setIconSize(QSize(16, 16))
+        self._number_tracks_btn.clicked.connect(self._on_number_tracks_clicked)
+        self._number_tracks_btn.hide()
+        left_actions_layout.addWidget(self._number_tracks_btn)
+        ebl.addWidget(left_actions)
         self._edit_reset_btn = QPushButton(t("button.reset"))
         self._edit_reset_btn.setCursor(Qt.PointingHandCursor)
         self._edit_reset_btn.clicked.connect(self._on_reset_metadata)
@@ -303,6 +313,7 @@ class FilesSetupMixin:
 
         artwork_wrapper = _ArtworkWrapper()
         self._artwork_wrapper = artwork_wrapper
+        artwork_wrapper.hide()
         aw = QVBoxLayout(artwork_wrapper)
         aw.setContentsMargins(5, 5, 5, 8)
         aw.setSpacing(6)
@@ -310,7 +321,7 @@ class FilesSetupMixin:
         self._video_stack.addWidget(self._files_artwork)
         self._video_stack.addWidget(self._video_widget)
         aw.addWidget(self._video_stack)
-        aw.addLayout(player_bar)
+        aw.addWidget(self._player_bar_widget)
         aw.addWidget(self._edit_btn_bar)
 
         self._modified_rows = set()
@@ -324,8 +335,13 @@ class FilesSetupMixin:
         self._files_meta.setShowGrid(False)
         self._files_meta.setFrameShape(QFrame.NoFrame)
         self._files_meta.setStyleSheet(
-            "QTableWidget { border: none; background: transparent; }"
+            "QTableWidget { border: none; }"
             "QTableWidget::item { padding: 2px 4px; }"
+            "QTableWidget QLineEdit { background: palette(base); color: palette(text); }"
+        )
+        self._files_meta.viewport().setObjectName("filesMetaViewport")
+        self._files_meta.viewport().setStyleSheet(
+            "QWidget#filesMetaViewport { background: transparent; }"
         )
         self._edited = False
         mhdr = self._files_meta.horizontalHeader()
@@ -337,39 +353,61 @@ class FilesSetupMixin:
         # Splitter between meta table and lyrics
         self._meta_splitter = QSplitter(Qt.Vertical)
         self._meta_splitter.setChildrenCollapsible(False)
-        self._meta_splitter.addWidget(self._files_meta)
+        self._meta_splitter_handle_width = self._meta_splitter.handleWidth()
+        self._meta_splitter_sizes = None
+        self._meta_stack = QStackedWidget()
+        self._files_empty_label = QLabel(t("files.no_selection"))
+        self._files_empty_label.setAlignment(Qt.AlignCenter)
+        self._meta_loading_label = QLabel(t("files.loading"))
+        self._meta_loading_label.setAlignment(Qt.AlignCenter)
+        self._meta_loading_label.setStyleSheet("QLabel { color: palette(dark); }")
+        self._meta_stack.addWidget(self._files_empty_label)
+        self._meta_stack.addWidget(self._meta_loading_label)
+        self._meta_stack.addWidget(self._files_meta)
+
+        meta_container = QWidget()
+        meta_container_layout = QVBoxLayout(meta_container)
+        meta_container_layout.setContentsMargins(0, 0, 5, 0)
+        meta_container_layout.setSpacing(0)
+        meta_container_layout.addWidget(self._meta_stack)
+        self._meta_splitter.addWidget(meta_container)
 
         # Lyrics label + search button + edit
         lyrics_bottom = QWidget()
         lbl = QVBoxLayout(lyrics_bottom)
-        lbl.setContentsMargins(0, 4, 0, 0)
+        lbl.setContentsMargins(5, 4, 5, 0)
         lbl.setSpacing(2)
 
         lyrics_header = QHBoxLayout()
-        self._lyrics_label = QLabel(t("files.lyrics"))
-        self._lyrics_label.setStyleSheet("QLabel { color: palette(dark); }")
-        self._lyrics_label.hide()
-        lyrics_header.addWidget(self._lyrics_label)
-        lyrics_header.addStretch()
         self._lyrics_search_btn = QPushButton(t("lyrics.search"))
         self._lyrics_search_btn.setCursor(Qt.PointingHandCursor)
-        lyrics_search_icon = "assets/ui/search-icon-light.svg" if is_dark_mode() else "assets/ui/search-icon-dark.svg"
-        self._lyrics_search_btn.setIcon(QIcon(lyrics_search_icon))
+        self._lyrics_search_btn.setIcon(themed_icon("mic-vocal"))
         self._lyrics_search_btn.setIconSize(QSize(16, 16))
         self._lyrics_search_btn.clicked.connect(self._on_search_lyrics)
         self._lyrics_search_btn.hide()
         lyrics_header.addWidget(self._lyrics_search_btn)
+        lyrics_header.addStretch()
         lbl.addLayout(lyrics_header)
 
-        self._lyrics_edit = QTextEdit()
+        self._lyrics_edit = _LyricsEdit()
         self._lyrics_edit.setAcceptRichText(False)
         self._lyrics_edit.setPlaceholderText(t("files.no_lyrics"))
         self._lyrics_edit.textChanged.connect(self._on_lyrics_changed)
-        self._lyrics_edit.setStyleSheet("QTextEdit { border: none; background: transparent; }")
+        self._lyrics_edit.setStyleSheet("QTextEdit { border: none; }")
+        self._lyrics_edit.viewport().setStyleSheet("background: transparent;")
+        line_height = (
+            self._lyrics_edit.fontMetrics().lineSpacing()
+            + int(self._lyrics_edit.document().documentMargin() * 2) + 2
+        )
+        self._lyrics_edit.setMinimumHeight(line_height)
         self._lyrics_edit.hide()
         lbl.addWidget(self._lyrics_edit)
+        self._lyrics_panel = lyrics_bottom
         self._meta_splitter.addWidget(lyrics_bottom)
         self._meta_splitter.setSizes([300, 80])
+        # Start with no lyrics panel until a file is selected
+        self._lyrics_panel.hide()
+        self._meta_splitter.setHandleWidth(0)
 
         detail_layout.addWidget(self._meta_splitter, 1)
 
@@ -386,55 +424,58 @@ class FilesSetupMixin:
         self._files_last_directory = None
         self._files_pending_refresh = True
         self._files_list_loaded = False
+        self._selected_filepaths_order = []
         self._file_watcher = QFileSystemWatcher(self)
         self._file_watcher.directoryChanged.connect(self._on_watcher_changed)
         self._file_watcher.fileChanged.connect(self._on_watcher_changed)
         self.path_entry.textChanged.connect(self._on_download_path_changed)
+        self.path_entry.textChanged.connect(self._sync_files_path_entry)
+        self._files_path_entry.textChanged.connect(self._sync_download_path_entry)
         self._update_files_group_title()
+        self._show_empty_detail()
+
+    def _sync_files_path_entry(self, text):
+        """Keep the library folder selector in sync with the download tab."""
+        if self._files_path_entry.text() != text:
+            self._files_path_entry.setText(text)
+
+    def _sync_download_path_entry(self, text):
+        """Keep the download tab folder selector in sync with the library."""
+        if self.path_entry.text() != text:
+            self.path_entry.setText(text)
+
+    def _restore_files_splitter_position(self):
+        if getattr(self, '_files_splitter_restored', False):
+            return
+        self._files_splitter_restored = True
+        state = getattr(self, '_files_splitter_state', None)
+        if state is not None:
+            state.restore()
 
     def _update_search_icons(self):
-        """Update search button icons (identify & lyrics & batch) based on current theme."""
-        icon = "assets/ui/search-icon-light.svg" if is_dark_mode() else "assets/ui/search-icon-dark.svg"
-        for attr in ('_identify_btn', '_lyrics_search_btn', '_files_batch_btn'):
+        """Update action button icons (search, refresh, normalize, delete) for the current theme."""
+        for attr, base_name in (
+            ('_identify_btn', 'search'),
+            ('_lyrics_search_btn', 'mic-vocal'),
+            ('_files_batch_btn', 'search'),
+            ('_files_refresh_btn', 'refresh'),
+            ('_files_normalize_btn', 'normalize'),
+            ('_files_remove_empty_btn', 'delete'),
+            ('_files_restructure_folder_btn', 'rename'),
+            ('_number_tracks_btn', 'list-ordered'),
+        ):
             btn = getattr(self, attr, None)
             if btn is not None:
-                btn.setIcon(QIcon(icon))
-        refresh_icon = "assets/ui/refresh-icon-light.svg" if is_dark_mode() else "assets/ui/refresh-icon-dark.svg"
-        if hasattr(self, '_files_refresh_btn') and self._files_refresh_btn is not None:
-            self._files_refresh_btn.setIcon(QIcon(refresh_icon))
+                btn.setIcon(themed_icon(base_name))
 
     def _restore_column_widths(self):
         """Restore file table column widths from settings."""
-        self._columns_ready = True
-        widths = settings_manager.get_setting("files_table_column_widths")
-        if not widths or len(widths) != self._files_table.columnCount():
-            return
-        self._restoring_widths = True
-        hdr = self._files_table.horizontalHeader()
-        minimums = {7: 70, 8: 110}
-        for i, w in enumerate(widths):
-            w = max(w, minimums.get(i, 60))
-            hdr.resizeSection(i, w)
-        self._restoring_widths = False
-
-    def _on_section_resized(self, logical_index, old_size, new_size):
-        """Enforce minimum column widths then persist."""
-        if getattr(self, '_restoring_widths', False) or not getattr(self, '_columns_ready', False):
-            return
-        hdr = self._files_table.horizontalHeader()
-        minimums = {7: 70, 8: 110}
-        min_w = minimums.get(logical_index, 0)
-        if min_w and new_size < min_w:
-            self._restoring_widths = True
-            hdr.resizeSection(logical_index, min_w)
-            self._restoring_widths = False
-            return
-        widths = [hdr.sectionSize(i) for i in range(hdr.count())]
-        settings_manager.set_setting("files_table_column_widths", widths)
+        self._files_table.restore_column_widths()
 
     def _save_sort_column(self, logical_index, order):
         """Persist sort column and order to settings."""
-        if getattr(self, '_restoring_widths', False) or not getattr(self, '_columns_ready', False):
+        if (getattr(self, '_restoring_sort_column', False)
+                or not self._files_table.columns_ready):
             return
         settings_manager.set_setting("files_table_sort", [logical_index, order.value])
 
@@ -445,10 +486,9 @@ class FilesSetupMixin:
             return
         col, order = data
         if 0 <= col < self._files_table.columnCount():
-            self._restoring_widths = True
-            hdr = self._files_table.horizontalHeader()
-            hdr.setSortIndicator(col, Qt.SortOrder(order))
-            self._restoring_widths = False
+            self._restoring_sort_column = True
+            self._files_table.horizontalHeader().setSortIndicator(col, Qt.SortOrder(order))
+            self._restoring_sort_column = False
 
     _COLUMNS = [
         ("filename", "files.filename"),

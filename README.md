@@ -1,46 +1,53 @@
-# yt-dlp Convenient GUI
+# Libretto
 <div align="center">
-  <img src="assets/yt-dlp_convenient_gui_icon.png" alt="yt-dlp Convenient GUI" width="300">
+  <img src="assets/libretto_icon.png" alt="Libretto" width="300">
   <p>
-    <a href="https://github.com/Nicolas-Gth/yt-dlp-convenient-GUI/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Nicolas-Gth/yt-dlp-convenient-GUI?style=flat&color=blue" alt="License"></a>
+    <a href="https://github.com/Nicolas-Gth/libretto/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Nicolas-Gth/libretto?style=flat&color=blue" alt="License"></a>
     <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-success?style=flat" alt="Supported OS">
     <img src="https://img.shields.io/badge/Python-3.x-yellow?style=flat&logo=python&logoColor=white" alt="Python">
-    <a href="https://github.com/Nicolas-Gth/yt-dlp-convenient-GUI/stargazers"><img src="https://img.shields.io/github/stars/Nicolas-Gth/yt-dlp-convenient-GUI?style=flat&color=gold" alt="Stars"></a>
-    <a href="https://github.com/Nicolas-Gth/yt-dlp-convenient-GUI/pulse"><img src="https://img.shields.io/github/commit-activity/m/Nicolas-Gth/yt-dlp-convenient-GUI?style=flat&color=007ec6" alt="Commits per month"></a>
+    <a href="https://github.com/Nicolas-Gth/libretto/stargazers"><img src="https://img.shields.io/github/stars/Nicolas-Gth/libretto?style=flat&color=gold" alt="Stars"></a>
+    <a href="https://github.com/Nicolas-Gth/libretto/pulse"><img src="https://img.shields.io/github/commit-activity/m/Nicolas-Gth/libretto?style=flat&color=007ec6" alt="Commits per month"></a>
   </p>
 </div>
 
+Libretto is a desktop library manager for your media collection, with a download tab backed by yt-dlp and Soulseek.
+
 ## Preview
 <p align="center">
-  <img alt="downloading a song" src="https://github.com/user-attachments/assets/3d6a077f-5c6d-4511-9acb-1ec7c60f4284" width="40%" align="middle"/>
+  <img alt="library tab" src="https://github.com/user-attachments/assets/da441416-fdfe-43a6-bd94-3f6dc8d79946" width="45%" align="middle"/>
 
-  <img src="https://github.com/user-attachments/assets/867aa06b-e105-448e-b754-bbf8632fb8f2" width="50%" align="middle"/>
+  <img alt="downloader tab" src="https://github.com/user-attachments/assets/6084047d-1291-4777-b9ee-2010c35fb514" width="45%" align="middle"/>
 </p>
 
 ## Features
-- Download media in your preferred quality, bitrate, and format (MP4, MP3, Opus)
-- Audio normalization for consistent playback volume
-- Advanced metadata search: automatically fetches and embeds rich track info (artist, album, cover art, etc.)
-- Synchronized lyrics search: embeds time-synced lyrics (LRC) directly into downloaded files
-- Edit easily the files in your downloads folder
-- Remembers settings
+
+### Library
+- Browse and manage the audio files in your library folder.
+- Edit metadata and do batch identification of missing tags, covers, and lyrics.
+- Audio normalization for consistent playback volume.
+- Reorganize files with a configurable folder/filename structure.
+- Built-in media player.
+
+### Downloads
+- Download media in your preferred quality, bitrate, and format (MP4, MP3, Opus, or keep the original FLAC) from YouTube or Soulseek.
+- Automatically fetches track info and lyrics.
 - Warns you if videos from your playlist are no longer accessible, private or age-restricted so you can search for an alternative or set a cookies file.
 
 ## Installation
 
 ### Download
 <div align="center">
-  <a href="https://github.com/Nicolas-Gth/yt-dlp-convenient-GUI/releases/latest/download/yt-dlp-convenient-gui-setup.exe"><img src="https://img.shields.io/github/v/release/Nicolas-Gth/yt-dlp-convenient-GUI?style=for-the-badge&color=2ea043&labelColor=2ea043&label=%E2%86%93%20Download%20for%20Windows" alt="Download Latest Version for Windows"></a>
-  <a href="https://github.com/Nicolas-Gth/yt-dlp-convenient-GUI/releases/latest/download/yt-dlp-convenient-GUI.zip"><img src="https://img.shields.io/github/v/release/Nicolas-Gth/yt-dlp-convenient-GUI?style=for-the-badge&color=2ea043&labelColor=2ea043&label=%E2%86%93%20Download%20for%20MacOS/Linux" alt="Download Latest Version for MacOS/Linux"></a>
+  <a href="https://github.com/Nicolas-Gth/libretto/releases/latest/download/libretto-setup.exe"><img src="https://img.shields.io/github/v/release/Nicolas-Gth/libretto?style=for-the-badge&color=2ea043&labelColor=2ea043&label=%E2%86%93%20Download%20for%20Windows" alt="Download Latest Version for Windows"></a>
+  <a href="https://github.com/Nicolas-Gth/libretto/releases/latest/download/libretto.zip"><img src="https://img.shields.io/github/v/release/Nicolas-Gth/libretto?style=for-the-badge&color=2ea043&labelColor=2ea043&label=%E2%86%93%20Download%20for%20MacOS/Linux" alt="Download Latest Version for MacOS/Linux"></a>
 </div>
 <br>
 
-Alternatively you can clone this repository with `git clone https://github.com/Nicolas-Gth/yt-dlp-convenient-GUI.git`
+Alternatively you can clone this repository with `git clone https://github.com/Nicolas-Gth/libretto.git`
 
-Both should be done in the directory where you want the app to be installed (your user folder for example. 
+Both should be done in the directory where you want the app to be installed (your user folder for example.
 
 ### Windows Users
-Run `yt-dlp-convenient-gui-setup.exe`
+Run `libretto-setup.exe`
 
 ### macOS & Linux Users
 Depending on your desktop environment, you might be able to double-click `install.sh` or right-click it and select *Run in Terminal* or a similar option.
@@ -78,3 +85,5 @@ Set-ExecutionPolicy -ExecutionPolicy Unrestricted -Scope CurrentUser
 
 ## License
 This project is licensed under the [GNU GPL v3](LICENSE).
+
+Interface icons are from [Lucide](https://lucide.dev) and licensed under the ISC License (see `assets/ui/LICENSE-lucide.txt`).

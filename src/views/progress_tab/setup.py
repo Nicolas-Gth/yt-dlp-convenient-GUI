@@ -3,11 +3,11 @@ from PySide6.QtWidgets import (
     QProgressBar, QGroupBox, QSizePolicy, QTableWidget, QTableWidgetItem,
     QHeaderView, QAbstractItemView, QFrame, QSplitter, QWidget
 )
-from PySide6.QtGui import QFont, QIcon
+from PySide6.QtGui import QFont
 from PySide6.QtCore import Qt, QSize, QTimer
 
-from config import DOWNLOAD_ICON_PATH, REFRESH_ICON_PATH, STOP_ICON_PATH
 from utils.i18n_utils import t
+from utils.theme_utils import danger_button_style, primary_text_color, themed_icon
 
 from .widgets import TextProgressBar, ScaledPixmapLabel
 from .layout import ProgressLayoutMixin
@@ -18,21 +18,15 @@ class ProgressSetupMixin(ProgressLayoutMixin):
 
     def show_progress_widgets(self, is_playlist: bool = False):
         """Show download progress widgets in the right panel."""
+        self.show_right_progress()
         self.disable_interactive_widgets()
         self.convert_button.hide()
         self.stop_button.setEnabled(True)
         self.stop_button.setText(" " + t("button.stop"))
-        self.stop_button.setIcon(QIcon(STOP_ICON_PATH))
-        self.stop_button.setStyleSheet("""
-            QPushButton {
-                background-color: #a63333; color: white; border: none;
-                border-radius: 4px; padding: 8px 16px;
-            }
-            QPushButton:hover { background-color: #c94444; }
-        """)
+        self.stop_button.setIcon(themed_icon("stop", color="#ffffff"))
+        self.stop_button.setStyleSheet(danger_button_style())
         self.stop_button.show()
 
-        self.progress_container.show()
         self._clear_layout(self.progress_inner_layout)
 
         row_h = self.fontMetrics().height() + 6
@@ -138,9 +132,12 @@ class ProgressSetupMixin(ProgressLayoutMixin):
             self._eta_timer.timeout.connect(self._update_eta_timer)
             self._eta_timer.start(1000)
 
+        # Keep any extra vertical space below the progress content instead of
+        # stretching the label/frame, so the progress bar stays near the top.
+        frame_layout.addStretch(1)
         self.group_layout.setStretchFactor(self.progress_inner, 0)
         self.progress_inner_layout.addWidget(self.progress_frame)
-        self.progress_inner_layout.addStretch()
+        self.progress_inner_layout.addStretch(1)
 
         # Reset tables-related state
         self._tables_splitter = None
@@ -181,7 +178,6 @@ class ProgressSetupMixin(ProgressLayoutMixin):
         # Clear both panels
         self._clear_layout(self.progress_inner_layout)
         self._clear_layout(self.tables_layout)
-        self.progress_container.hide()
         self.tables_container.hide()
 
         self._tables_splitter = None
@@ -196,12 +192,18 @@ class ProgressSetupMixin(ProgressLayoutMixin):
         if hasattr(self, 'input_container') and self.input_container is not None:
             self.input_container.show()
 
+        # Soulseek: bring the search results back instead of an empty panel.
+        if hasattr(self, 'source_soulseek_radio') and self.get_selected_source() == "soulseek":
+            self.show_soulseek_results_panel(True)
+        else:
+            self.hide_right_panel()
+
     def _reset_convert_button(self):
         """Reset the convert button to its original download state."""
         if not hasattr(self, 'convert_button') or self.convert_button is None:
             return
         self.convert_button.setText(" " + t("button.download"))
-        self.convert_button.setIcon(QIcon(DOWNLOAD_ICON_PATH))
+        self.convert_button.setIcon(themed_icon("download", color=primary_text_color()))
         self.convert_button.setIconSize(QSize(18, 18))
         try:
             self.convert_button.clicked.disconnect()
@@ -230,7 +232,7 @@ class ProgressSetupMixin(ProgressLayoutMixin):
             self.convert_button.show()
             self.convert_button.setEnabled(True)
             self.convert_button.setText(" " + t("button.new_download"))
-            self.convert_button.setIcon(QIcon(REFRESH_ICON_PATH))
+            self.convert_button.setIcon(themed_icon("refresh", color=primary_text_color()))
             self.convert_button.setIconSize(QSize(18, 18))
             try:
                 self.convert_button.clicked.disconnect()

@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for your interest in contributing to yt-dlp Convenient GUI!
+Thank you for your interest in contributing to Libretto!
 
 ## Adding a new translation
 

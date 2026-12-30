@@ -7,7 +7,16 @@ from PySide6.QtGui import QPixmap
 from utils.i18n_utils import t
 from views.common.pixmap_utils import qpixmap_from_data
 
-from .constants import _TAG_LABELS
+from .constants import _TAG_LABELS, _FIELD_KEYS
+
+
+def _fixed_field_value(meta_dict, field):
+    """Return the first non-empty value for a fixed metadata field."""
+    for candidate in _FIELD_KEYS.get(field, ()):
+        value = meta_dict.get(candidate)
+        if value:
+            return value
+    return ""
 
 
 def _tag_label(key: str) -> str:
@@ -74,11 +83,14 @@ def _extract_title_artist(filepath):
 def _extract_template_info(filepath):
     """Extract metadata needed for folder-structure templates.
 
-    Returns a dict with keys: artist, title, album, tracknumber.
+    Returns a dict with keys: artist, title, album, tracknumber, genre, year.
     Missing values fallback to sensible defaults (same as download tab).
     """
     from mutagen.mp4 import MP4
-    info = {"artist": "", "title": "", "album": "", "tracknumber": ""}
+    info = {
+        "artist": "", "title": "", "album": "", "tracknumber": "",
+        "tracknumber_02": "", "genre": "", "year": "",
+    }
     audio = _load_audio(filepath)
     if audio is None or audio.tags is None:
         pass
@@ -90,10 +102,16 @@ def _extract_template_info(filepath):
                 info["title"] = "; ".join(tags.get('title', []) or []).strip()
                 info["album"] = "; ".join(tags.get('album', []) or []).strip()
                 info["tracknumber"] = "; ".join(tags.get('tracknumber', []) or []).strip()
+                info["genre"] = "; ".join(tags.get('genre', []) or []).strip()
+                info["year"] = "; ".join(
+                    (tags.get('date') or tags.get('year') or [])
+                ).strip()
             elif isinstance(audio, MP4):
                 info["artist"] = (tags.get('\xa9ART', [None])[0] or "").strip()
                 info["title"] = (tags.get('\xa9nam', [None])[0] or "").strip()
                 info["album"] = (tags.get('\xa9alb', [None])[0] or "").strip()
+                info["genre"] = (tags.get('\xa9gen', [None])[0] or "").strip()
+                info["year"] = (tags.get('\xa9day', [None])[0] or "").strip()
                 trkn = tags.get('trkn')
                 if trkn and trkn[0]:
                     info["tracknumber"] = str(trkn[0][0])
@@ -101,11 +119,26 @@ def _extract_template_info(filepath):
                 info["artist"] = "; ".join(tags.get('TPE1') or []).strip()
                 info["title"] = "; ".join(tags.get('TIT2') or []).strip()
                 info["album"] = "; ".join(tags.get('TALB') or []).strip()
+                genre_frame = tags.get('TCON')
+                if genre_frame:
+                    info["genre"] = (
+                        "; ".join(str(v) for v in genre_frame.text)
+                        if hasattr(genre_frame, 'text') else str(genre_frame)
+                    ).strip()
+                year_frame = tags.get('TDRC') or tags.get('TYER')
+                if year_frame:
+                    info["year"] = (
+                        "; ".join(str(v) for v in year_frame.text)
+                        if hasattr(year_frame, 'text') else str(year_frame)
+                    ).strip()
                 trck = tags.get('TRCK')
                 if trck:
                     info["tracknumber"] = str(trck).split('/')[0].strip()
         except Exception:
             pass
+    year_match = re.search(r'\d{4}', info["year"])
+    if year_match:
+        info["year"] = year_match.group(0)
     # Fallbacks matching the download tab logic
     if not info["artist"]:
         info["artist"] = "Unknown Artist"
@@ -115,6 +148,8 @@ def _extract_template_info(filepath):
         info["title"] = os.path.splitext(os.path.basename(filepath))[0]
     if not info["tracknumber"]:
         info["tracknumber"] = "0"
+    from utils.track_number_utils import format_track_number
+    info["tracknumber_02"] = format_track_number(info["tracknumber"], 2)
     return info
 
 
@@ -264,8 +299,8 @@ def _extract_scan_metadata(filepath):
     return t("table.none"), ''
 
 
-def _extract_artwork(audio) -> Optional[QPixmap]:
-    """Extract embedded cover art from a mutagen audio object."""
+def _extract_artwork_data(audio) -> Optional[bytes]:
+    """Extract raw embedded cover art bytes from a mutagen audio object."""
     try:
         from mutagen.mp4 import MP4
         from mutagen.oggopus import OggOpus
@@ -278,7 +313,7 @@ def _extract_artwork(audio) -> Optional[QPixmap]:
                 from mutagen.flac import Picture
                 try:
                     pic = Picture(base64.b64decode(pics[0]))
-                    return qpixmap_from_data(pic.data)
+                    return bytes(pic.data)
                 except Exception:
                     pass
             return None
@@ -286,13 +321,13 @@ def _extract_artwork(audio) -> Optional[QPixmap]:
         elif isinstance(audio, FLAC):
             pics = getattr(audio, 'pictures', []) or []
             if pics:
-                return qpixmap_from_data(pics[0].data)
+                return bytes(pics[0].data)
             return None
 
         elif isinstance(audio, MP4):
             covr = audio.tags.get('covr', []) if audio.tags else []
             if covr:
-                return qpixmap_from_data(covr[0])
+                return bytes(covr[0])
             return None
 
         else:
@@ -300,10 +335,30 @@ def _extract_artwork(audio) -> Optional[QPixmap]:
                 return None
             for tag in audio.tags.values():
                 if tag.FrameID == 'APIC':
-                    return qpixmap_from_data(tag.data)
+                    return bytes(tag.data)
     except Exception:
         pass
     return None
+
+
+def _extract_artwork(audio) -> Optional[QPixmap]:
+    """Extract embedded cover art from a mutagen audio object."""
+    data = _extract_artwork_data(audio)
+    if not data:
+        return None
+    return qpixmap_from_data(data)
+
+
+def _extract_track_total(audio) -> str:
+    """Return the total number of album tracks, when available."""
+    if audio is None or audio.tags is None:
+        return ""
+    try:
+        from utils.track_number_utils import read_track_number
+        _number, total = read_track_number(audio)
+        return total or ""
+    except Exception:
+        return ""
 
 
 def _extract_all_metadata(audio) -> List[Tuple[str, str]]:
@@ -324,7 +379,15 @@ def _extract_all_metadata(audio) -> List[Tuple[str, str]]:
             for key in sorted(audio.tags.keys()):
                 if key in ('covr', '\xa9lyr'):
                     continue
-                rows.append((key, "; ".join(str(v) for v in (audio.tags[key] or []))))
+                values = audio.tags.get(key) or []
+                if key == 'trkn' and values and values[0]:
+                    pair = values[0]
+                    if len(pair) > 1 and pair[1]:
+                        rows.append((key, f"{pair[0]}/{pair[1]}"))
+                    else:
+                        rows.append((key, str(pair[0])))
+                else:
+                    rows.append((key, "; ".join(str(v) for v in values)))
         else:  # MP3 ID3
             for tag in sorted(audio.tags.values(), key=lambda t: t.FrameID):
                 if tag.FrameID in ('APIC', 'USLT'):
@@ -332,6 +395,9 @@ def _extract_all_metadata(audio) -> List[Tuple[str, str]]:
                 rows.append((tag.FrameID, "; ".join(str(v) for v in tag.text) if hasattr(tag, 'text') else str(tag)))
     except Exception:
         pass
+    track_total = _extract_track_total(audio)
+    if track_total:
+        rows.append(('_tracktotal', track_total))
     return rows
 
 
@@ -354,6 +420,44 @@ def _extract_lyrics_text(audio) -> Optional[str]:
     except Exception:
         pass
     return None
+
+
+def _remove_artwork(filepath: str) -> bool:
+    """Remove embedded cover art from *filepath*."""
+    ext = os.path.splitext(filepath)[1].lower()
+    try:
+        if ext == '.mp3':
+            from mutagen.id3 import ID3
+            try:
+                audio = ID3(filepath)
+            except Exception:
+                audio = ID3()
+            audio.delall("APIC")
+            audio.save(filepath)
+            return True
+        elif ext == '.mp4':
+            from mutagen.mp4 import MP4
+            audio = MP4(filepath)
+            if audio.tags is not None and 'covr' in audio.tags:
+                del audio.tags['covr']
+            audio.save()
+            return True
+        elif ext == '.opus':
+            from mutagen.oggopus import OggOpus
+            audio = OggOpus(filepath)
+            if 'metadata_block_picture' in audio:
+                del audio['metadata_block_picture']
+            audio.save()
+            return True
+        elif ext == '.flac':
+            from mutagen.flac import FLAC
+            audio = FLAC(filepath)
+            audio.clear_pictures()
+            audio.save()
+            return True
+    except Exception as e:
+        print(f"[remove_artwork] Failed to remove cover: {e}")
+    return False
 
 
 def _embed_artwork(filepath: str, image_data: bytes, mime: str = "image/jpeg", audio_obj=None) -> bool:

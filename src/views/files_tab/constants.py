@@ -1,3 +1,8 @@
+from PySide6.QtCore import Qt
+
+# Extra item-data role used to flag a multi-selection value as "mixed".
+MIXED_FLAG_ROLE = int(Qt.UserRole) + 1
+
 # Map mutagen tag keys to translation keys (human-readable labels)
 _TAG_LABELS = {
     # ID3
@@ -67,6 +72,8 @@ _FIELD_KEYS = {
     'album':      ['TALB', '\xa9alb', 'album'],
     'year':       ['TDRC', '\xa9day', 'date', 'year'],
     'tracknumber':['TRCK', 'trkn', 'tracknumber'],
+    'tracktotal': ['_tracktotal', 'tracktotal', 'totaltracks',
+                   'total_tracks', 'TRACKTOTAL', 'TOTALTRACKS'],
     'genre':      ['TCON', '\xa9gen', 'genre'],
 }
 
@@ -76,5 +83,6 @@ _FIELD_LABELS = {
     'album':      'tag.album',
     'year':       'tag.year',
     'tracknumber':'tag.track',
+    'tracktotal': 'tag.track_total',
     'genre':      'tag.genre',
 }

@@ -1,5 +1,5 @@
 """
-YouTube playlist utilities for yt-dlp Convenient GUI.
+YouTube playlist utilities for Libretto.
 
 Provides helpers that use the YouTube innertube API to resolve
 the *displayed* playlist order (which may differ from the API order

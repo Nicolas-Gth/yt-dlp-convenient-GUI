@@ -1,2 +1,3 @@
 from .pixmap_utils import round_pixmap
-from .table_widgets import CopyableTableWidget
+from .splitter_state import PersistedSplitter
+from .table_widgets import AppTableWidget, CopyableTableWidget

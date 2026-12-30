@@ -1,5 +1,5 @@
 """
-Cookies validation utilities for yt-dlp Convenient GUI.
+Cookies validation utilities for Libretto.
 
 Validates the cookies.txt file format, expiration dates, and
 performs a live check against YouTube to detect revoked cookies.

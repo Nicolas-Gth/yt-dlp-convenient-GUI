@@ -1,9 +1,8 @@
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QGroupBox, QCheckBox, QLabel, QLineEdit, QPushButton, QMessageBox
-from PySide6.QtGui import QIcon
 from PySide6.QtCore import Qt, QSize
 
-from config import INFO_ICON_PATH
 from utils.i18n_utils import t
+from utils.theme_utils import muted_icon
 
 
 class DownloadOptionsMixin:
@@ -33,7 +32,7 @@ class DownloadOptionsMixin:
         self.normalize_layout.addWidget(self.normalize_target_entry)
 
         self.normalize_info_btn = QPushButton()
-        self.normalize_info_btn.setIcon(QIcon(INFO_ICON_PATH))
+        self.normalize_info_btn.setIcon(muted_icon("info"))
         self.normalize_info_btn.setIconSize(QSize(14, 14))
         self.normalize_info_btn.setFlat(True)
         self.normalize_info_btn.setCursor(Qt.PointingHandCursor)
@@ -61,7 +60,7 @@ class DownloadOptionsMixin:
         enrich_layout.addWidget(self.enrich_check)
 
         self.enrich_info_btn = QPushButton()
-        self.enrich_info_btn.setIcon(QIcon(INFO_ICON_PATH))
+        self.enrich_info_btn.setIcon(muted_icon("info"))
         self.enrich_info_btn.setIconSize(QSize(14, 14))
         self.enrich_info_btn.setFlat(True)
         self.enrich_info_btn.setCursor(Qt.PointingHandCursor)

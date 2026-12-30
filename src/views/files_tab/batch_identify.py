@@ -89,10 +89,9 @@ class BatchIdentifyDialog(QDialog):
         self.filter_clean_check.setChecked(settings_manager.get_setting("last_batch_filter_clean", False))
         clean_row.addWidget(self.filter_clean_check)
 
-        from config import INFO_ICON_PATH
-        from PySide6.QtGui import QIcon
+        from utils.theme_utils import muted_icon
         filter_info_btn = QPushButton()
-        filter_info_btn.setIcon(QIcon(INFO_ICON_PATH))
+        filter_info_btn.setIcon(muted_icon("info"))
         filter_info_btn.setIconSize(QSize(14, 14))
         filter_info_btn.setFlat(True)
         filter_info_btn.setCursor(Qt.PointingHandCursor)

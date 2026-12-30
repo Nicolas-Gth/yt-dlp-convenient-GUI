@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Callable
 
 from utils.i18n_utils import t
+from utils import slskd_utils
 
 # ---------------------------------------------------------------------------
 # Ensure Homebrew paths are available on macOS
@@ -35,6 +36,7 @@ class ComponentStatus:
     ok: bool
     version: str = ""
     message: str = ""
+    status: str = ""
 
 
 @dataclass
@@ -135,10 +137,34 @@ def check_ytdlp() -> ComponentStatus:
     return ComponentStatus("yt-dlp", True, version=version)
 
 
+def check_slskd() -> ComponentStatus:
+    """Check whether the pinned slskd sidecar is installed."""
+    try:
+        if slskd_utils.is_installed():
+            return ComponentStatus(
+                "slskd", True,
+                version=slskd_utils.PINNED_VERSION,
+                status="installed",
+            )
+        installed = slskd_utils.installed_version()
+        if installed:
+            return ComponentStatus(
+                "slskd", False,
+                version=installed,
+                status="outdated",
+                message=f"slskd {slskd_utils.PINNED_VERSION} expected, found {installed}",
+            )
+        return ComponentStatus(
+            "slskd", False, status="missing", message="slskd not installed"
+        )
+    except Exception as exc:
+        return ComponentStatus("slskd", False, message=str(exc))
+
+
 def run_all_checks() -> StartupReport:
     """Run every startup check and return an aggregated report."""
     report = StartupReport()
-    for checker in (check_ffmpeg, check_deno, check_ytdlp):
+    for checker in (check_ffmpeg, check_deno, check_ytdlp, check_slskd):
         status = checker()
         report.components.append(status)
         if not status.ok:
@@ -484,6 +510,33 @@ def install_deno(on_progress: Optional[Callable[[str], None]] = None) -> bool:
         return False
 
 
+def install_slskd(
+    on_progress: Optional[Callable[[str], None]] = None,
+    on_percent: Optional[Callable[[int], None]] = None,
+    on_status: Optional[Callable[[str], None]] = None,
+) -> bool:
+    """Download/update the pinned slskd sidecar binary."""
+    if on_progress:
+        on_progress(t("startup.downloading_slskd"))
+    if on_status:
+        on_status("installing")
+
+    def _progress(done: int, total: int):
+        if on_percent:
+            on_percent(int(done * 100 / total) if total > 0 else -1)
+
+    def _status(status: str):
+        if status == "extracting":
+            if on_status:
+                on_status("extracting")
+            if on_progress:
+                on_progress(t("startup.extracting_slskd"))
+
+    return slskd_utils.install_or_update_slskd(
+        progress_cb=_progress, on_status=_status
+    )
+
+
 def update_ytdlp(on_progress: Optional[Callable[[str], None]] = None) -> bool:
     """Upgrade yt-dlp and yt-dlp-ejs via pip."""
     if on_progress:
@@ -535,7 +588,7 @@ def check_git_updates(branch: str = "") -> tuple:
     """Check for Git-based app updates.
 
     Args:
-        branch: Remote branch name to check (e.g. "main" or "dev").
+        branch: Remote branch name to check (e.g. "main" or "develop").
                 If empty, defaults to "main" or "master".
 
     Returns (commits_behind: int, remote_branch: str | None).
@@ -590,7 +643,7 @@ def check_git_updates(branch: str = "") -> tuple:
         count = 1
     # If HEAD and the remote branch differ, always report at least 1
     # commit behind so the user gets an update prompt even when switching
-    # branches (e.g. from dev back to main where dev already contains all
+    # branches (e.g. from develop back to main where develop already contains all
     # main commits, making rev-list return 0).
     return (max(count, 1), remote_branch)
 

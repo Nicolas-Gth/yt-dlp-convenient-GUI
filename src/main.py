@@ -1,8 +1,8 @@
 """
-Main entry point for the yt-dlp Convenient GUI application.
+Main entry point for the Libretto application.
 
-This application provides a user-friendly graphical interface for downloading
-videos and audio from YouTube using yt-dlp.
+Libretto is a library manager for your audio collection, with a secondary
+download tab powered by yt-dlp and Soulseek.
 
 Architecture:
 - main.py: Entry point
@@ -38,21 +38,18 @@ def main():
 
     from PySide6.QtWidgets import QApplication
     from PySide6.QtCore import QCoreApplication
-    from PySide6.QtGui import QIcon
-    from config import ICON_PATH
     from utils.i18n_utils import init as i18n_init
     from utils.settings_utils import settings_manager
-    from utils.theme_utils import apply_theme
+    from utils.theme_utils import app_icon, apply_theme
     from startup_view import StartupDialog
 
     # Tell Qt our application name so it doesn't default to "pythonw.exe"
-    QCoreApplication.setApplicationName("yt-dlp Convenient GUI")
+    QCoreApplication.setApplicationName("Libretto")
     QCoreApplication.setOrganizationName("nicolasgth")
 
     app = QApplication.instance() or QApplication(sys.argv)
-    app.setDesktopFileName('yt-dlp-gui')
-    if os.path.isfile(ICON_PATH):
-        app.setWindowIcon(QIcon(ICON_PATH))
+    app.setDesktopFileName('libretto')
+    app.setWindowIcon(app_icon())
 
     # Set the AppUserModelID AFTER QApplication is constructed because
     # Qt's Windows integration overwrites it with the executable name
@@ -61,7 +58,7 @@ def main():
     if sys.platform == "win32":
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
-            "nicolasgth.ytdlp-convenient-gui")
+            "nicolasgth.libretto")
 
     # Apply saved theme & language so the startup dialog is translated
     saved_theme = settings_manager.get_setting('theme', 'system')

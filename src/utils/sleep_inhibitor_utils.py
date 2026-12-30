@@ -196,7 +196,7 @@ class SleepInhibitor:
                     '--dest', 'org.freedesktop.ScreenSaver',
                     '--object-path', '/org/freedesktop/ScreenSaver',
                     '--method', 'org.freedesktop.ScreenSaver.Inhibit',
-                    'yt-dlp-convenient-GUI',
+                    'Libretto',
                     'Download in progress',
                 ],
                 capture_output=True, text=True, timeout=5,
@@ -237,7 +237,7 @@ class SleepInhibitor:
                 [
                     'systemd-inhibit',
                     '--what=idle',
-                    '--who=yt-dlp-convenient-GUI',
+                    '--who=Libretto',
                     '--why=Download in progress',
                     'sleep', 'infinity',
                 ],

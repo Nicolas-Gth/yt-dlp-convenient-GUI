@@ -1,5 +1,5 @@
 ; ─────────────────────────────────────────────────────────────────────────────
-; Inno Setup script for yt-dlp Convenient GUI (Windows)
+; Inno Setup script for Libretto (Windows)
 ;
 ; This creates a proper Windows installer that:
 ;   - Bundles the source code
@@ -15,9 +15,9 @@
 ;   2. Compile with Inno Setup Compiler (ISCC.exe): ISCC installer.iss
 ; ─────────────────────────────────────────────────────────────────────────────
 
-#define MyAppName "yt-dlp Convenient GUI"
+#define MyAppName "Libretto"
 #define MyAppPublisher "Nicolas-Gth"
-#define MyAppURL "https://github.com/Nicolas-Gth/yt-dlp-convenient-GUI"
+#define MyAppURL "https://github.com/Nicolas-Gth/libretto"
 #define MyAppLauncher "launcher.vbs"
 
 ; Version — set by CI via /DMyAppVersion=x.y.z, else read from file or default
@@ -47,7 +47,7 @@ DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 LicenseFile=LICENSE
 OutputDir=.
-OutputBaseFilename=yt-dlp-convenient-gui-setup
+OutputBaseFilename=libretto-setup
 SetupIconFile=assets\icon.ico
 Compression=lzma2/max
 SolidCompression=yes
@@ -86,6 +86,7 @@ Source: ".gitattributes";             DestDir: "{app}"; Flags: ignoreversion
 Source: "src\*.py";                   DestDir: "{app}\src"; Flags: ignoreversion
 Source: "src\controllers\*.py";       DestDir: "{app}\src\controllers"; Flags: ignoreversion
 Source: "src\models\*.py";            DestDir: "{app}\src\models"; Flags: ignoreversion
+Source: "src\soulseek\*.py";          DestDir: "{app}\src\soulseek"; Flags: ignoreversion
 Source: "src\utils\*.py";             DestDir: "{app}\src\utils"; Flags: ignoreversion
 Source: "src\views\*.py";             DestDir: "{app}\src\views"; Flags: ignoreversion
 Source: "src\views\common\*.py";      DestDir: "{app}\src\views\common"; Flags: ignoreversion
@@ -95,8 +96,9 @@ Source: "src\views\progress_tab\*.py"; DestDir: "{app}\src\views\progress_tab"; 
 
 ; Assets
 Source: "assets\icon.ico";            DestDir: "{app}\assets"; Flags: ignoreversion
-Source: "assets\yt-dlp_convenient_gui_icon.png"; DestDir: "{app}\assets"; Flags: ignoreversion
+Source: "assets\libretto_icon.png"; DestDir: "{app}\assets"; Flags: ignoreversion
 Source: "assets\ui\*.svg";            DestDir: "{app}\assets\ui"; Flags: ignoreversion
+Source: "assets\icons\hicolor\*";    DestDir: "{app}\assets\icons\hicolor"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 ; Locales
 Source: "locales\*.json";             DestDir: "{app}\locales"; Flags: ignoreversion
@@ -126,9 +128,46 @@ Type: filesandordirs; Name: "{app}\venv"
 Type: filesandordirs; Name: "{app}\ffmpeg"
 Type: filesandordirs; Name: "{app}\temp"
 Type: filesandordirs; Name: "{app}\python"
+Type: files;          Name: "{app}\libretto-config.json"
 Type: files;          Name: "{app}\yt-dlp-gui-config.json"
 
 [Code]
+// ────────────────────────────────────────────────────────────────────────────
+// Cleanly remove a previous installation from the old app name
+// (same AppId, so the old and new versions share the same uninstall entry)
+// ────────────────────────────────────────────────────────────────────────────
+
+procedure UninstallLegacyVersion;
+var
+  UninstallKey: string;
+  OldDir: string;
+  UninstallExe: string;
+  ResultCode: Integer;
+begin
+  UninstallKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{2E7F1A5C-9D3B-4F6E-8A2C-1B5D7F3E9A4C}_is1';
+  if RegQueryStringValue(HKLM, UninstallKey, 'InstallLocation', OldDir) or
+     RegQueryStringValue(HKCU, UninstallKey, 'InstallLocation', OldDir) then
+  begin
+    if (OldDir <> '') and
+       (CompareText(OldDir, ExpandConstant('{autopf}\{#MyAppName}')) <> 0) then
+    begin
+      UninstallExe := AddBackslash(OldDir) + 'unins000.exe';
+      if FileExists(UninstallExe) then
+      begin
+        Log('Uninstalling legacy version from ' + OldDir);
+        Exec(UninstallExe, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART',
+             '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      end;
+    end;
+  end;
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  UninstallLegacyVersion;
+  Result := True;
+end;
+
 // ────────────────────────────────────────────────────────────────────────────
 // Check if a working Python 3.10+ is already on the system PATH
 // ────────────────────────────────────────────────────────────────────────────
