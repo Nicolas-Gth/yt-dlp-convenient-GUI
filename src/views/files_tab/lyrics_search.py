@@ -1,8 +1,9 @@
 import os
+from concurrent.futures.thread import ThreadPoolExecutor
 
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
-    QWidget, QLineEdit, QMessageBox, QListWidget,
+    QWidget, QLineEdit, QMessageBox, QListWidget, QTextEdit,
     QListWidgetItem, QApplication,
 )
 from PySide6.QtCore import Qt, QThread, Signal
@@ -10,6 +11,9 @@ from PySide6.QtCore import Qt, QThread, Signal
 from utils.i18n_utils import t
 
 from .metadata import _load_audio, _is_vorbis_comments
+
+# Keep running workers alive until they have fully finished and been deleted.
+_ACTIVE_LYRICS_WORKERS = set()
 
 
 class FilesLyricsSearchMixin:
@@ -71,6 +75,7 @@ class FilesLyricsSearchMixin:
                         pass
 
         dlg = QDialog(self)
+        dlg.setAttribute(Qt.WA_DeleteOnClose, True)
         dlg.setWindowTitle(t("lyrics.search_title"))
         dlg.setMinimumWidth(900)
         dlg.setMinimumHeight(500)
@@ -162,6 +167,7 @@ class FilesLyricsSearchMixin:
         all_results = []
         selected_result = [None]
         current_worker = [None]
+        closed = [False]
 
         def _format_duration_diff(result_duration) -> str:
             result_duration = int(result_duration) if result_duration else 0
@@ -248,8 +254,6 @@ class FilesLyricsSearchMixin:
                 results = []
                 seen = set()
 
-                from concurrent.futures import ThreadPoolExecutor
-
                 with ThreadPoolExecutor(max_workers=3) as pool:
                     # Submit all searches in parallel
                     f_album = pool.submit(self._search_lrclib, self.album, 10) if self.album else None
@@ -324,22 +328,22 @@ class FilesLyricsSearchMixin:
             preview_edit.clear()
 
             old = current_worker[0]
+            current_worker[0] = None
             if old is not None:
                 try:
                     old.results_ready.disconnect()
                 except Exception:
                     pass
                 try:
-                    old.finished.disconnect()
-                except Exception:
+                    if old.isRunning():
+                        old.requestInterruption()
+                except RuntimeError:
                     pass
-                old.requestInterruption()
-                old.wait(2000)
             worker = LyricsSearchWorker(a, t_, album_edit.text().strip(), file_duration)
             current_worker[0] = worker
 
             def _on_results(results):
-                if current_worker[0] != worker:
+                if closed[0] or current_worker[0] != worker:
                     return
                 current_worker[0] = None
                 results_list.clear()
@@ -350,8 +354,14 @@ class FilesLyricsSearchMixin:
                 album_edit.setEnabled(True)
                 artist_edit.setEnabled(True)
 
+            _ACTIVE_LYRICS_WORKERS.add(worker)
             worker.results_ready.connect(_on_results)
             worker.finished.connect(worker.deleteLater)
+
+            def _on_worker_destroyed(_obj=None, w=worker):
+                _ACTIVE_LYRICS_WORKERS.discard(w)
+
+            worker.destroyed.connect(_on_worker_destroyed)
             worker.start()
 
         def _on_item_clicked(item: QListWidgetItem):
@@ -382,22 +392,19 @@ class FilesLyricsSearchMixin:
         dlg.keyPressEvent = _dlg_key_press
 
         def _cleanup():
+            closed[0] = True
             old = current_worker[0]
+            current_worker[0] = None
             if old is not None:
                 try:
                     old.results_ready.disconnect()
                 except Exception:
                     pass
                 try:
-                    old.error.disconnect()
-                except Exception:
+                    if old.isRunning():
+                        old.requestInterruption()
+                except RuntimeError:
                     pass
-                try:
-                    old.finished.disconnect()
-                except Exception:
-                    pass
-                old.requestInterruption()
-                old.wait(5000)
         dlg.finished.connect(_cleanup)
 
         # Show dialog and auto-search if we have data

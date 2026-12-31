@@ -16,7 +16,7 @@ from utils.theme_utils import themed_icon
 
 from .artwork import _ArtworkWrapper, _ArtworkEditable
 from .layouts import _FlowLayout, _ResponsiveRowLayout, _RightGroupRowLayout
-from .widgets import _SeekSlider, _LyricsEdit
+from .widgets import _SeekSlider, _LyricsEdit, _MetaLabelDelegate
 from ..common.splitter_state import PersistedSplitter
 from ..common.table_widgets import AppTableWidget
 
@@ -59,6 +59,7 @@ class FilesSetupMixin:
 
         splitter = QSplitter(Qt.Horizontal)
         splitter.setChildrenCollapsible(False)
+        splitter.setHandleWidth(12)
         self._files_splitter = splitter
         self._files_splitter_restored = False
         self._files_splitter_state = PersistedSplitter(
@@ -68,7 +69,7 @@ class FilesSetupMixin:
         # ── Left: file table ──
         left = QWidget()
         left_layout = QVBoxLayout(left)
-        left_layout.setContentsMargins(8, 8, 4, 8)
+        left_layout.setContentsMargins(8, 8, 0, 8)
         left_layout.setSpacing(0)
 
         # ── Download folder selector (linked with the download tab) ──
@@ -215,7 +216,7 @@ class FilesSetupMixin:
         # ── Right: detail panel ──
         right = QWidget()
         right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(4, 8, 8, 8)
+        right_layout.setContentsMargins(0, 8, 8, 8)
         right_layout.setSpacing(0)
 
         detail_group = QGroupBox(t("metadata.group_title"))
@@ -347,12 +348,18 @@ class FilesSetupMixin:
         mhdr = self._files_meta.horizontalHeader()
         mhdr.setSectionResizeMode(0, QHeaderView.ResizeToContents)
         mhdr.setSectionResizeMode(1, QHeaderView.Stretch)
+        self._files_meta.setItemDelegateForColumn(
+            0, _MetaLabelDelegate(140, self._files_meta)
+        )
+        self._files_meta.setTextElideMode(Qt.ElideRight)
 
         detail_layout.addWidget(artwork_wrapper)
 
         # Splitter between meta table and lyrics
         self._meta_splitter = QSplitter(Qt.Vertical)
         self._meta_splitter.setChildrenCollapsible(False)
+        # The handle itself provides the 12 px gap with the lyrics panel.
+        self._meta_splitter.setHandleWidth(12)
         self._meta_splitter_handle_width = self._meta_splitter.handleWidth()
         self._meta_splitter_sizes = None
         self._meta_stack = QStackedWidget()
@@ -375,7 +382,7 @@ class FilesSetupMixin:
         # Lyrics label + search button + edit
         lyrics_bottom = QWidget()
         lbl = QVBoxLayout(lyrics_bottom)
-        lbl.setContentsMargins(5, 4, 5, 0)
+        lbl.setContentsMargins(5, 0, 5, 0)
         lbl.setSpacing(2)
 
         lyrics_header = QHBoxLayout()

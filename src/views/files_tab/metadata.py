@@ -32,7 +32,7 @@ def _load_audio(filepath):
         if ext == '.mp3':
             from mutagen.mp3 import MP3
             return MP3(filepath)
-        elif ext == '.mp4':
+        elif ext in ('.mp4', '.m4a'):
             from mutagen.mp4 import MP4
             return MP4(filepath)
         elif ext == '.opus':
@@ -435,7 +435,7 @@ def _remove_artwork(filepath: str) -> bool:
             audio.delall("APIC")
             audio.save(filepath)
             return True
-        elif ext == '.mp4':
+        elif ext in ('.mp4', '.m4a'):
             from mutagen.mp4 import MP4
             audio = MP4(filepath)
             if audio.tags is not None and 'covr' in audio.tags:
@@ -490,7 +490,7 @@ def _embed_artwork(filepath: str, image_data: bytes, mime: str = "image/jpeg", a
             audio.save(filepath)
             return True
 
-        elif ext == '.mp4':
+        elif ext in ('.mp4', '.m4a'):
             if audio_obj is not None and audio_obj.tags is not None:
                 audio_obj.tags['covr'] = [image_data]
                 return True

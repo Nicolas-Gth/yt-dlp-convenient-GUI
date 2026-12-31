@@ -89,7 +89,8 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
         # Adjustable splitter: settings left | progress / results right
         self._top_splitter = QSplitter(Qt.Horizontal)
         self._top_splitter.setChildrenCollapsible(False)
-        self._top_splitter.setHandleWidth(6)
+        # Match the 12 px gap between groups in the library splitter.
+        self._top_splitter.setHandleWidth(12)
         self._top_splitter.addWidget(self.input_container)
         self._top_splitter.addWidget(self.right_stack)
         self._top_splitter.setStretchFactor(0, 1)
