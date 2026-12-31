@@ -771,6 +771,10 @@ class ApplicationController:
                     self.view.refresh_files_list()
         
         self.view.show_new_download_button()
+        # The download is over: unlock settings and folder selectors so the
+        # user can immediately change folder (including from the library tab)
+        # while keeping the completion summary and "New download" button.
+        self.view.enable_interactive_widgets()
         
         age_restricted = self.download_controller._age_restricted_entries
         if age_restricted:

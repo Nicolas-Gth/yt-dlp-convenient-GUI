@@ -16,7 +16,7 @@ from utils.theme_utils import themed_icon
 
 from .artwork import _ArtworkWrapper, _ArtworkEditable
 from .layouts import _FlowLayout, _ResponsiveRowLayout, _RightGroupRowLayout
-from .widgets import _SeekSlider, _LyricsEdit
+from .widgets import _SeekSlider, _LyricsEdit, _MetaLabelDelegate
 from ..common.splitter_state import PersistedSplitter
 from ..common.table_widgets import AppTableWidget
 
@@ -348,6 +348,10 @@ class FilesSetupMixin:
         mhdr = self._files_meta.horizontalHeader()
         mhdr.setSectionResizeMode(0, QHeaderView.ResizeToContents)
         mhdr.setSectionResizeMode(1, QHeaderView.Stretch)
+        self._files_meta.setItemDelegateForColumn(
+            0, _MetaLabelDelegate(140, self._files_meta)
+        )
+        self._files_meta.setTextElideMode(Qt.ElideRight)
 
         detail_layout.addWidget(artwork_wrapper)
 

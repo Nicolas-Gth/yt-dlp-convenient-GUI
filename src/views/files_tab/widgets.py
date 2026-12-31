@@ -1,6 +1,37 @@
-from PySide6.QtWidgets import QSlider, QStyle, QTextEdit
+from PySide6.QtWidgets import (
+    QSlider, QStyle, QTextEdit, QStyledItemDelegate, QStyleOptionViewItem,
+    QApplication, QToolTip,
+)
 from PySide6.QtGui import QPainter, QPalette
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QEvent
+
+
+class _MetaLabelDelegate(QStyledItemDelegate):
+    """Delegate that caps metadata label width and elides overflowing text."""
+
+    def __init__(self, max_width=140, parent=None):
+        super().__init__(parent)
+        self._max_width = max_width
+
+    def sizeHint(self, option, index):
+        size = super().sizeHint(option, index)
+        size.setWidth(min(size.width(), self._max_width))
+        return size
+
+    def paint(self, painter, option, index):
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        opt.textElideMode = Qt.ElideRight
+        style = opt.widget.style() if opt.widget else QApplication.style()
+        style.drawControl(QStyle.CE_ItemViewItem, opt, painter, opt.widget)
+
+    def helpEvent(self, event, view, option, index):
+        if event.type() == QEvent.ToolTip:
+            text = str(index.data(Qt.DisplayRole) or "")
+            if text and option.fontMetrics.horizontalAdvance(text) > option.rect.width():
+                QToolTip.showText(event.globalPos(), text, view)
+                return True
+        return super().helpEvent(event, view, option, index)
 
 
 class _SeekSlider(QSlider):
