@@ -13,24 +13,72 @@ On Linux, zenity is used. On macOS, osascript.
 """
 import os
 import sys
-import subprocess
-import shutil
-import venv
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-VENV_DIR = os.path.join(SCRIPT_DIR, "venv")
-SRC_DIR = os.path.join(SCRIPT_DIR, "src")
 
-# i18n is available without PySide6 — reuse the existing module.
-sys.path.insert(0, SRC_DIR)
-from utils.i18n_utils import t as _bootstrap_t
-sys.path.pop(0)
+def _report_startup_error() -> None:
+    """Write startup failures to a log and show a dialog (pythonw is silent)."""
+    try:
+        import traceback
+        details = traceback.format_exc()
+    except Exception:
+        details = repr(sys.exc_info()[1])
 
-# Platform-specific bootstrap GUI
-if sys.platform == "win32":
-    import _bootstrap_win32 as _gui
-else:
-    import _bootstrap_unix as _gui
+    log_dir = os.path.join(
+        os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "libretto"
+    )
+    log_path = os.path.join(log_dir, "startup-error.log")
+    try:
+        os.makedirs(log_dir, exist_ok=True)
+        with open(log_path, "a", encoding="utf-8") as f:
+            f.write(details + "\n")
+    except Exception:
+        pass
+
+    summary = details.strip().splitlines()[-1] if details.strip() else "Unknown error"
+    message = (
+        "Libretto could not start.\n\n"
+        f"Details were written to:\n{log_path}\n\n{summary}"
+    )
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0, message, "Libretto", 0x10)
+        except Exception:
+            pass
+    else:
+        try:
+            sys.stderr.write(details + "\n")
+            sys.stderr.flush()
+        except Exception:
+            pass
+
+
+try:
+    import subprocess
+    import shutil
+
+    SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+    VENV_DIR = os.path.join(SCRIPT_DIR, "venv")
+    SRC_DIR = os.path.join(SCRIPT_DIR, "src")
+
+    # The Windows embeddable Python does not put the script directory on
+    # sys.path by default, so add it explicitly for _bootstrap_win32 and utils.
+    sys.path.insert(0, SCRIPT_DIR)
+    sys.path.insert(0, SRC_DIR)
+
+    # i18n is available without PySide6 — reuse the existing module.
+    from utils.i18n_utils import t as _bootstrap_t
+
+    # Platform-specific bootstrap GUI
+    if sys.platform == "win32":
+        import _bootstrap_win32 as _gui
+    else:
+        import _bootstrap_unix as _gui
+except Exception:
+    if __name__ == "__main__":
+        _report_startup_error()
+        sys.exit(1)
+    raise
 
 # ---------------------------------------------------------------------------
 # Bootstrap helpers
@@ -174,6 +222,9 @@ def _ensure_venv():
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
     else:
+        # Imported lazily: the Windows embeddable Python has no venv module,
+        # but it follows the bundled-python branch and never reaches this code.
+        import venv
         venv.create(VENV_DIR, with_pip=True)
 
 
@@ -293,4 +344,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception:
+        _report_startup_error()
+        sys.exit(1)

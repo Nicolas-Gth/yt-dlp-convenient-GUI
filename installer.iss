@@ -401,7 +401,7 @@ var
   ResultCode: Integer;
 begin
   Result := Exec(PythonExe,
-                 '-c "import PySide6.QtWidgets, yt_dlp, PIL, mutagen"',
+                 '-c "import sys; sys.path.insert(0, ''.''); import PySide6.QtWidgets, yt_dlp, PIL, mutagen, run"',
                  AppDir, SW_HIDE, ewWaitUntilTerminated, ResultCode) and
             (ResultCode = 0);
   if Result then
