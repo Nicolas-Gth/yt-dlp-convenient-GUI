@@ -433,6 +433,7 @@ class FilesIdentifyMixin:
         the existing tag is cleared/deleted.
         """
         from mutagen.mp4 import MP4
+        from utils import track_number_utils
         from utils.metadata_enricher_utils import _request
 
         audio = _load_audio(filepath)
@@ -444,7 +445,10 @@ class FilesIdentifyMixin:
             # ── Opus ──
             if _is_vorbis_comments(audio):
                 tags = audio.tags
-                for key in ("title", "artist", "album", "albumartist", "date", "genre", "tracknumber"):
+                for key in (
+                    "title", "artist", "album", "albumartist", "date", "genre",
+                    "tracknumber", "tracktotal", "totaltracks", "total_tracks",
+                ):
                     if key in tags:
                         del tags[key]
                 if result.get("title"):
@@ -460,7 +464,11 @@ class FilesIdentifyMixin:
                 if result.get("genre"):
                     tags["genre"] = result["genre"]
                 if result.get("track_number"):
-                    tags["tracknumber"] = result["track_number"]
+                    track_number_utils.set_track_number(
+                        audio, result["track_number"], result.get("total_tracks")
+                    )
+                else:
+                    track_number_utils.clear_track_number(audio)
 
             # ── MP4 ──
             elif isinstance(audio, MP4):
@@ -481,17 +489,15 @@ class FilesIdentifyMixin:
                 if result.get("genre"):
                     tags["\xa9gen"] = [result["genre"]]
                 if result.get("track_number"):
-                    try:
-                        tn = int(result["track_number"])
-                        tt_raw = result.get("total_tracks", "")
-                        tt = int(tt_raw) if str(tt_raw).strip() else 0
-                        tags["trkn"] = [(tn, tt)]
-                    except (ValueError, TypeError):
-                        pass
+                    track_number_utils.set_track_number(
+                        audio, result["track_number"], result.get("total_tracks")
+                    )
+                else:
+                    track_number_utils.clear_track_number(audio)
 
             # ── MP3 ──
             else:
-                from mutagen.id3 import ID3, TIT2, TPE1, TALB, TPE2, TDRC, TCON, TRCK
+                from mutagen.id3 import ID3, TIT2, TPE1, TALB, TPE2, TDRC, TCON
                 if audio.tags is None:
                     audio.tags = ID3()
                 tags = audio.tags
@@ -510,9 +516,11 @@ class FilesIdentifyMixin:
                 if result.get("genre"):
                     tags["TCON"] = TCON(encoding=3, text=result["genre"])
                 if result.get("track_number"):
-                    total = result.get("total_tracks", "")
-                    track_text = f"{result['track_number']}/{total}" if total else result["track_number"]
-                    tags["TRCK"] = TRCK(encoding=3, text=track_text)
+                    track_number_utils.set_track_number(
+                        audio, result["track_number"], result.get("total_tracks")
+                    )
+                else:
+                    track_number_utils.clear_track_number(audio)
 
             # ── Cover art (pass audio_obj so text tags aren't overwritten) ──
             cover_url = result.get("artwork_url", "")

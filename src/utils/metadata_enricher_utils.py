@@ -33,6 +33,8 @@ _LYRICS_OVH_BASE = "https://api.lyrics.ovh/v1"
 _ITUNES_BASE = "https://itunes.apple.com"
 _TIMEOUT = 10  # seconds
 _itunes_last_genre: Optional[str] = None  # Set by fetch_cover_art_itunes
+_itunes_last_track_number: Optional[str] = None
+_itunes_last_total_tracks: Optional[str] = None
 
 
 @dataclass
@@ -135,6 +137,49 @@ def _parse_artist_title_from_video(video_title: str, uploader: str) -> Tuple[str
     artist = uploader.replace(' - Topic', '').strip() if uploader else ''
     title = re.sub(r'\s*(feat\.?|ft\.?)\s*.+$', '', cleaned, flags=re.IGNORECASE).strip()
     return artist, title
+
+
+def _clean_positive_int(value) -> Optional[str]:
+    """Return a positive integer as a string, or None for invalid values."""
+    if value is None:
+        return None
+    try:
+        number = int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return str(number) if number > 0 else None
+
+
+def _get_mb_track_position(recording_id: str, release_id: str) -> Tuple[str, str]:
+    """Return ``(track_number, total_tracks)`` for a recording on a release.
+
+    MusicBrainz recording-search results only expose ``track-offset`` on each
+    medium, which is the medium/disc offset (0 for disc 1), not the position of
+    the track on that medium.  The release must be fetched with its recordings
+    to locate the actual track and its position.
+    """
+    if not recording_id or not release_id:
+        return "", ""
+    url = f"{_MB_BASE}/release/{release_id}?inc=recordings&fmt=json"
+    data = _request(url)
+    if not data:
+        return "", ""
+    try:
+        release = json.loads(data)
+    except (json.JSONDecodeError, TypeError, KeyError):
+        return "", ""
+
+    for medium in release.get("media", []) or []:
+        tracks = medium.get("tracks", []) or []
+        total = medium.get("track-count") or len(tracks)
+        for track in tracks:
+            recording = track.get("recording") or {}
+            if recording.get("id") != recording_id:
+                continue
+            number = str(track.get("number", "")).strip()
+            if number:
+                return number, str(total) if total else ""
+    return "", ""
 
 
 def search_musicbrainz(artist: str, title: str, album: str) -> Optional[Dict]:
@@ -321,15 +366,10 @@ def search_metadata_candidates(artist: str, title: str, album: str = "", limit: 
         if raw_date and len(raw_date) >= 4 and raw_date[:4].isdigit():
             date = raw_date[:4]
 
-        track_number = ""
-        total_tracks = ""
-        for medium in best_release.get("media", []):
-            track_offset = medium.get("track-offset", 0)
-            track_count = medium.get("track-count", 0)
-            if track_count > 0:
-                track_number = str(track_offset + 1)
-                total_tracks = str(track_count)
-                break
+        release_id = best_release.get("id", "")
+        track_number, total_tracks = _get_mb_track_position(
+            rec.get("id", ""), release_id
+        )
 
         album_artist = ""
         if release_group:
@@ -340,7 +380,6 @@ def search_metadata_candidates(artist: str, title: str, album: str = "", limit: 
         # Try to get cover art
         artwork_url = ""
         artwork_data = None
-        release_id = best_release.get("id", "")
         
         if rg_id:
             caa_data = _request(f"{_CA_BASE}/release-group/{rg_id}", timeout=8)
@@ -477,8 +516,8 @@ def search_metadata_itunes(artist: str, title: str, album: str = "", limit: int 
             "album_artist": item.get("artistName", ""),
             "date": date,
             "genre": item.get("primaryGenreName", ""),
-            "track_number": str(item.get("trackNumber", "")),
-            "total_tracks": str(item.get("trackCount", "")),
+            "track_number": _clean_positive_int(item.get("trackNumber")) or "",
+            "total_tracks": _clean_positive_int(item.get("trackCount")) or "",
             "artwork_url": artwork_url,
             "artwork_data": artwork_data,
             "mb_recording_id": "",
@@ -684,10 +723,13 @@ def fetch_cover_art_itunes(artist: str, album: str, title: str = "") -> Optional
          artist + track name.
     
     Returns JPEG bytes or None.
-    Also stores the genre in _itunes_last_genre (module-level) for the caller.
+    Also stores the genre and track fields of the best song match in
+    module-level variables for the caller.
     """
-    global _itunes_last_genre
+    global _itunes_last_genre, _itunes_last_track_number, _itunes_last_total_tracks
     _itunes_last_genre = None
+    _itunes_last_track_number = None
+    _itunes_last_total_tracks = None
     best_url = None
     
     # --- Strategy 1: search by album (for cover art) ---
@@ -743,11 +785,6 @@ def fetch_cover_art_itunes(artist: str, album: str, title: str = "") -> Optional
                     track_sim = _similarity(title, item_track)
                     combined = artist_sim * 0.5 + track_sim * 0.5
                     if combined > best_song_sim and artist_sim >= 0.4 and track_sim >= 0.4:
-                        # Per-track genre is a track-level attribute — capture it
-                        # even if the album doesn't match (iTunes may report a
-                        # different album name than yt-dlp).
-                        if not _itunes_last_genre:
-                            _itunes_last_genre = item.get("primaryGenreName")
                         # When we know the album, verify the result comes from
                         # the correct album to avoid compilation covers
                         if album:
@@ -755,8 +792,14 @@ def fetch_cover_art_itunes(artist: str, album: str, title: str = "") -> Optional
                             if _similarity(album, item_album) < 0.4:
                                 continue
                         best_song_sim = combined
-                        # Overwrite genre with the best matching result (including album)
+                        # Overwrite genre/track info with the best matching result
                         _itunes_last_genre = item.get("primaryGenreName")
+                        _itunes_last_track_number = _clean_positive_int(
+                            item.get("trackNumber")
+                        )
+                        _itunes_last_total_tracks = _clean_positive_int(
+                            item.get("trackCount")
+                        )
                         if not best_url:
                             best_url = item.get("artworkUrl100", "")
             except (json.JSONDecodeError, KeyError):
@@ -1336,6 +1379,8 @@ def enrich_metadata(video_infos: Dict) -> Optional[EnrichedMetadata]:
             enriched.cover_mime = "image/jpeg"
         if _itunes_last_genre:
             enriched.genre = _itunes_last_genre
+        itunes_track_number = _itunes_last_track_number
+        itunes_total_tracks = _itunes_last_total_tracks
 
         # Always query MusicBrainz for textual metadata (date, track number, etc.)
         recording = search_musicbrainz(artist, title, yt_album)
@@ -1372,13 +1417,13 @@ def enrich_metadata(video_infos: Dict) -> Optional[EnrichedMetadata]:
                     and r.get("release-group", {}).get("id") == release_group_id
                 ]
 
-                # Get track number from the release media
-                for medium in release.get("media", []):
-                    track_offset = medium.get("track-offset", 0)
-                    track_count = medium.get("track-count", 0)
-                    if track_count > 0:
-                        enriched.track_number = str(track_offset + 1)
-                        enriched.total_tracks = str(track_count)
+                # Get the actual track position from the release recordings
+                track_number, total_tracks = _get_mb_track_position(
+                    enriched.mb_recording_id or "", enriched.mb_release_id or ""
+                )
+                if track_number:
+                    enriched.track_number = track_number
+                    enriched.total_tracks = total_tracks or None
 
                 # Get album artist
                 if release_group:
@@ -1403,6 +1448,15 @@ def enrich_metadata(video_infos: Dict) -> Optional[EnrichedMetadata]:
                 pass
         else:
             pass
+
+        # Fall back to iTunes track information when MusicBrainz did not
+        # provide a reliable track position.
+        if not enriched.track_number and itunes_track_number:
+            enriched.track_number = itunes_track_number
+            enriched.total_tracks = itunes_total_tracks
+        elif (enriched.track_number and not enriched.total_tracks
+              and itunes_track_number == enriched.track_number):
+            enriched.total_tracks = itunes_total_tracks
 
         # If we still have no album name but iTunes found a cover, at least set album
         if not enriched.album and enriched.cover_data:
@@ -1454,9 +1508,10 @@ def enrich_metadata(video_infos: Dict) -> Optional[EnrichedMetadata]:
             enriched.genre = source_genre
 
     # Only return if we actually found something useful
-    if enriched.cover_data or enriched.lyrics or enriched.synced_lyrics or enriched.genre:
+    if (enriched.cover_data or enriched.lyrics or enriched.synced_lyrics
+            or enriched.genre or enriched.track_number or enriched.album):
         return enriched
-    
+
     return None
 
 
@@ -1607,6 +1662,57 @@ def apply_enriched_metadata_opus(file_path: str, enriched: EnrichedMetadata,
         pic.desc = 'Cover'
         pic.data = cover_to_use
         audio['metadata_block_picture'] = [base64.b64encode(pic.write()).decode('ascii')]
+
+    audio.save()
+
+
+def apply_enriched_metadata_mp4(file_path: str, enriched: EnrichedMetadata,
+                                fallback_cover: Optional[bytes] = None):
+    """Apply enriched metadata to an MP4/M4A file."""
+    from mutagen.mp4 import MP4, MP4Cover
+
+    try:
+        audio = MP4(file_path)
+        if audio.tags is None:
+            audio.add_tags()
+    except Exception as e:
+        print(f"Warning: Could not open MP4 file for metadata: {e}")
+        return
+
+    if enriched.album:
+        audio.tags['\xa9alb'] = [enriched.album]
+    if enriched.album_artist:
+        audio.tags['aART'] = [enriched.album_artist]
+    if enriched.track_number:
+        from utils.track_number_utils import set_track_number
+        set_track_number(audio, enriched.track_number, enriched.total_tracks)
+    if enriched.date:
+        audio.tags['\xa9day'] = [
+            str(enriched.date[:4] if len(enriched.date) >= 4 else enriched.date)
+        ]
+    if enriched.genre:
+        audio.tags['\xa9gen'] = [enriched.genre]
+
+    lyrics_text = enriched.synced_lyrics or enriched.lyrics
+    if lyrics_text:
+        audio.tags['\xa9lyr'] = [lyrics_text]
+
+    cover_to_use = enriched.cover_data or fallback_cover
+    if cover_to_use:
+        is_png = (
+            enriched.cover_data
+            and enriched.cover_mime == 'image/png'
+        ) or (
+            not enriched.cover_data
+            and fallback_cover
+            and bytes(fallback_cover[:4]) == b'\x89PNG'
+        )
+        audio.tags['covr'] = [
+            MP4Cover(
+                bytes(cover_to_use),
+                imageformat=MP4Cover.FORMAT_PNG if is_png else MP4Cover.FORMAT_JPEG,
+            )
+        ]
 
     audio.save()
 

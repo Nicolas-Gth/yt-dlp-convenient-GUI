@@ -34,6 +34,12 @@ def _report_startup_error() -> None:
     except Exception:
         pass
 
+    try:
+        from utils.crash_logging import log_message
+        log_message("ERROR", "Libretto could not start:\n" + details)
+    except Exception:
+        pass
+
     summary = details.strip().splitlines()[-1] if details.strip() else "Unknown error"
     message = (
         "Libretto could not start.\n\n"
@@ -65,6 +71,9 @@ try:
     # sys.path by default, so add it explicitly for _bootstrap_win32 and utils.
     sys.path.insert(0, SCRIPT_DIR)
     sys.path.insert(0, SRC_DIR)
+
+    from utils.crash_logging import setup_crash_logging
+    setup_crash_logging()
 
     # i18n is available without PySide6 — reuse the existing module.
     from utils.i18n_utils import t as _bootstrap_t

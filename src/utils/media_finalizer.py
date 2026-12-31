@@ -818,15 +818,14 @@ def finalize_media(file_path: str, info: Dict, config: DownloadConfig, *,
                 from utils import apply_enriched_metadata_flac
                 apply_enriched_metadata_flac(file_path, enriched, fallback_cover)
             elif ext in ('.mp4', '.m4a'):
-                cover_to_use = enriched.cover_data or fallback_cover
-                if cover_to_use:
-                    try:
-                        from mutagen.mp4 import MP4
-                        audio = MP4(file_path)
-                        audio.tags['covr'] = [cover_to_use]
-                        audio.save()
-                    except Exception as exc:
-                        print(f"Warning: could not add cover to MP4: {exc}")
+                from utils import apply_enriched_metadata_mp4
+                apply_enriched_metadata_mp4(file_path, enriched, fallback_cover)
+
+    # Keep info in sync for template renaming and summaries.
+    if enriched and enriched.track_number:
+        info['tracknumber'] = enriched.track_number
+        if enriched.total_tracks:
+            info['track_total'] = enriched.total_tracks
 
     # Cover fallback: re-embed the source artwork (lost during conversion) or
     # use the YouTube thumbnail when the file has no cover at all.

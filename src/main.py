@@ -30,14 +30,23 @@ def main():
     available.  ApplicationController is imported lazily, after the dialog
     has confirmed (and possibly installed) all dependencies.
     """
+    from utils.crash_logging import (
+        install_qt_message_handler,
+        log_message,
+        setup_crash_logging,
+    )
+    setup_crash_logging()
+
     # Suppress Qt multimedia / ffmpeg debug noise
     if 'QT_LOGGING_RULES' not in os.environ:
         os.environ['QT_LOGGING_RULES'] = 'qt.multimedia.ffmpeg.debug=false;qt.multimedia.ffmpeg.info=false'
     if 'AV_LOG_LEVEL' not in os.environ:
         os.environ['AV_LOG_LEVEL'] = 'quiet'
 
+    install_qt_message_handler()
     from PySide6.QtWidgets import QApplication
-    from PySide6.QtCore import QCoreApplication
+    from PySide6.QtCore import QCoreApplication, qVersion
+    log_message("INFO", f"Qt {qVersion()} initialised")
     from utils.i18n_utils import init as i18n_init
     from utils.settings_utils import settings_manager
     from utils.theme_utils import app_icon, apply_theme
