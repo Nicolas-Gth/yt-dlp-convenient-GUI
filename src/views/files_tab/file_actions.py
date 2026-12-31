@@ -11,14 +11,12 @@ class FilesActionsMixin:
 
     def _on_files_context_menu(self, pos):
         """Right-click context menu on the file table."""
-        from PySide6.QtWidgets import QStyle
         rows = set(idx.row() for idx in self._files_table.selectedIndexes())
         if not rows:
             return
         from utils.theme_utils import themed_icon
-        style = self._files_table.style()
         menu = QMenu(self._files_table)
-        open_folder_action = menu.addAction(style.standardIcon(QStyle.SP_DirOpenIcon), t("files.open_folder"))
+        open_folder_action = menu.addAction(themed_icon("folder-open"), t("files.open_folder"))
         menu.addSeparator()
         copy_icon = themed_icon("copy")
         copy_path_action = menu.addAction(copy_icon, t("files.copy_path"))
