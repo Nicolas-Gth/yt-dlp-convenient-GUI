@@ -1,4 +1,4 @@
-name: Build Windows Installer
+name: Build Windows Installer and Release Archives
 
 on:
   push:
@@ -10,13 +10,25 @@ jobs:
   build:
     runs-on: windows-latest
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
+
+      - name: Sanitize git config before packaging
+        shell: bash
+        run: |
+          git config --local --unset-all 'http.https://github.com/.extraheader' || true
+          git config --local --remove-section credential || true
+          git config --local --remove-section 'credential "https://github.com"' || true
+          if grep -Eqi 'extraheader|AUTHORIZATION|ghs_|ghp_|github_pat_' .git/config; then
+            echo "::error::Git credentials still present in .git/config"
+            exit 1
+          fi
 
       - name: Determine version
         id: version
@@ -63,16 +75,101 @@ jobs:
             exit 1
           }
 
-      - name: Upload to release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: libretto-setup.exe
-          generate_release_notes: true
-
-      - name: Upload artifact (manual runs)
-        if: github.event_name == 'workflow_dispatch'
+      - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: libretto-setup-${{ steps.version.outputs.VERSION }}
+          name: libretto-setup-windows
           path: libretto-setup.exe
+
+  package-source:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Sanitize git config before packaging
+        shell: bash
+        run: |
+          git config --local --unset-all 'http.https://github.com/.extraheader' || true
+          git config --local --remove-section credential || true
+          git config --local --remove-section 'credential "https://github.com"' || true
+          if grep -Eqi 'extraheader|AUTHORIZATION|ghs_|ghp_|github_pat_' .git/config; then
+            echo "::error::Git credentials still present in .git/config"
+            exit 1
+          fi
+
+      - name: Build source archive with git metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v zip >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq zip
+          fi
+          zip -r -9 libretto.zip . \
+            -x 'libretto.zip' \
+            -x 'libretto-setup.exe' \
+            -x 'python-*-amd64.exe' \
+            -x '*.pyc' \
+            -x '*/__pycache__/*' \
+            -x 'venv/*' \
+            -x '.venv/*' \
+            -x 'python/*' \
+            -x 'ffmpeg/*' \
+            -x '.git/logs/*'
+
+      - name: Verify source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/libretto-check
+          mkdir -p /tmp/libretto-check
+          unzip -q libretto.zip -d /tmp/libretto-check
+          test -d /tmp/libretto-check/.git
+          test -f /tmp/libretto-check/install.sh
+          git -C /tmp/libretto-check rev-parse --is-inside-work-tree
+          git -C /tmp/libretto-check remote get-url origin
+          if grep -Eqi 'extraheader|AUTHORIZATION|ghs_|ghp_|github_pat_' /tmp/libretto-check/.git/config; then
+            echo "::error::Credentials found in packaged .git/config"
+            exit 1
+          fi
+
+      - name: Upload source archive artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: libretto-source
+          path: libretto.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [build, package-source]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download Windows installer artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: libretto-setup-windows
+          path: dist
+
+      - name: Download source archive artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: libretto-source
+          path: dist
+
+      - name: Upload assets to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/libretto-setup.exe
+            dist/libretto.zip
+          generate_release_notes: true

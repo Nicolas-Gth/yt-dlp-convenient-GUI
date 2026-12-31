@@ -76,6 +76,47 @@ def _run(cmd: List[str], **kwargs) -> subprocess.CompletedProcess:
     )
 
 
+def _git_noninteractive_env() -> dict:
+    """Environment that prevents Git/GCM from opening authentication popups."""
+    env = os.environ.copy()
+    env.update({
+        "GIT_TERMINAL_PROMPT": "0",
+        "GCM_INTERACTIVE": "never",
+        "GIT_ASKPASS": os.devnull,
+        "SSH_ASKPASS": os.devnull,
+    })
+    return env
+
+
+def _git_base_cmd() -> List[str]:
+    """Git command prefix with all credential helpers/prompts disabled."""
+    return ["git", "-c", "credential.helper=", "-c", "core.askPass="]
+
+
+def _sanitize_git_config(project_root: str) -> None:
+    """Strip stale auth headers/credentials left in the installed .git/config."""
+    config_path = os.path.join(project_root, ".git", "config")
+    if not os.path.isfile(config_path):
+        return
+    env = _git_noninteractive_env()
+    base = ["git", "config", "--local"]
+    try:
+        r = _run(
+            base + ["--name-only", "--get-regexp", r"^http\..*\.extraheader$"],
+            cwd=project_root, timeout=5, env=env,
+        )
+        for key in (r.stdout or "").splitlines():
+            key = key.strip()
+            if key:
+                _run(base + ["--unset-all", key], cwd=project_root, timeout=5, env=env)
+        _run(base + ["--remove-section", "credential"],
+             cwd=project_root, timeout=5, env=env)
+        _run(base + ["--remove-section", 'credential "https://github.com"'],
+             cwd=project_root, timeout=5, env=env)
+    except Exception:
+        pass
+
+
 # ---------------------------------------------------------------------------
 # Individual checks
 # ---------------------------------------------------------------------------
@@ -606,9 +647,14 @@ def check_git_updates(branch: str = "") -> tuple:
     except Exception:
         return (-1, None)
 
-    # Fetch
+    _sanitize_git_config(project_root)
+
+    # Fetch (never prompt or invoke a credential manager)
     try:
-        fetch = _run(["git", "fetch", "origin"], cwd=project_root, timeout=15)
+        fetch = _run(
+            _git_base_cmd() + ["fetch", "origin"],
+            cwd=project_root, timeout=15, env=_git_noninteractive_env(),
+        )
     except subprocess.TimeoutExpired:
         return (-1, None)
     if fetch.returncode != 0:
@@ -651,7 +697,11 @@ def check_git_updates(branch: str = "") -> tuple:
 def apply_git_update(remote_branch: str) -> bool:
     """Hard-reset to the remote branch."""
     project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    r = _run(["git", "reset", "--hard", remote_branch], cwd=project_root)
+    _sanitize_git_config(project_root)
+    r = _run(
+        _git_base_cmd() + ["reset", "--hard", remote_branch],
+        cwd=project_root, env=_git_noninteractive_env(),
+    )
     return r.returncode == 0
 
 

@@ -33,7 +33,11 @@ ElseIf FSO.FileExists(VenvPython) Then
 ElseIf FSO.FileExists(VenvPythonExe) Then
     PythonExe = VenvPythonExe
 Else
-    PythonExe = "pythonw.exe"
+    PythonExe = FindPythonInPath()
+End If
+
+If PythonExe = "" Then
+    ShowPythonMissingError
 End If
 
 Args = """" & FSO.BuildPath(AppDir, "run.py") & """"
@@ -42,20 +46,45 @@ On Error Resume Next
 WshShell.CurrentDirectory = AppDir
 Err.Clear
 WshShell.Run """" & PythonExe & """ " & Args, 0, False
-If Err.Number <> 0 And PythonExe = "pythonw.exe" Then
-    Err.Clear
-    WshShell.Run """python.exe"" " & Args, 0, False
-End If
 
 If Err.Number <> 0 Then
     On Error GoTo 0
+    ShowPythonMissingError
+End If
+On Error GoTo 0
+
+Function FindPythonInPath()
+    Dim pathEnv, dirs, dir, candidate
+    FindPythonInPath = ""
+    pathEnv = WshShell.ExpandEnvironmentStrings("%PATH%")
+    dirs = Split(pathEnv, ";")
+    For Each dir In dirs
+        dir = Trim(Replace(dir, """", ""))
+        If Len(dir) > 0 Then
+            ' Skip the Microsoft Store python.exe/pythonw.exe alias stub.
+            If InStr(1, dir, "\WindowsApps", vbTextCompare) = 0 Then
+                candidate = FSO.BuildPath(dir, "pythonw.exe")
+                If FSO.FileExists(candidate) Then
+                    FindPythonInPath = candidate
+                    Exit Function
+                End If
+                candidate = FSO.BuildPath(dir, "python.exe")
+                If FSO.FileExists(candidate) Then
+                    FindPythonInPath = candidate
+                    Exit Function
+                End If
+            End If
+        End If
+    Next
+End Function
+
+Sub ShowPythonMissingError()
     MsgBox "Libretto could not start because Python was not found." & vbCrLf & vbCrLf & _
            "Expected at:" & vbCrLf & VenvPython & vbCrLf & _
            "or:" & vbCrLf & BundledPython & vbCrLf & vbCrLf & _
            "Please reinstall Libretto.", vbCritical, "Libretto"
     WScript.Quit 1
-End If
-On Error GoTo 0
+End Sub
 
 Sub MigrateLegacyShortcuts()
     Dim folders, i, folderPath

@@ -178,8 +178,9 @@ Source: "assets\icons\hicolor\*";    DestDir: "{app}\assets\icons\hicolor"; Flag
 Source: "locales\*.json";             DestDir: "{app}\locales"; Flags: ignoreversion
 
 ; ── Git repository (for incremental updates) ─────────────────────────────────
-; The .git directory is small (~3 MB) and enables git-based updates.
-Source: ".git\*";                     DestDir: "{app}\.git"; Flags: ignoreversion recursesubdirs
+; The .git directory enables git-based updates. Its config is excluded and
+; regenerated cleanly in [Code] so no CI credentials can leak into the app.
+Source: ".git\*";                     DestDir: "{app}\.git"; Excludes: "config,logs\*"; Flags: ignoreversion recursesubdirs
 
 ; ── Python installer ────────────────────────────────────────────────────────
 Source: "{#PythonInstaller}";         DestDir: "{tmp}"; Flags: deleteafterinstall
@@ -296,31 +297,148 @@ end;
 // Install Python silently into {app}\python
 // ────────────────────────────────────────────────────────────────────────────
 
+procedure WriteCleanGitConfig;
+var
+  ConfigPath, GitConfig: string;
+begin
+  ConfigPath := ExpandConstant('{app}\.git\config');
+  GitConfig :=
+    '[core]' + #13#10 +
+    '	repositoryformatversion = 0' + #13#10 +
+    '	filemode = false' + #13#10 +
+    '	bare = false' + #13#10 +
+    '	logallrefupdates = true' + #13#10 +
+    '	ignorecase = true' + #13#10 +
+    '[remote "origin"]' + #13#10 +
+    '	url = {#MyAppURL}.git' + #13#10 +
+    '	fetch = +refs/heads/*:refs/remotes/origin/*' + #13#10 +
+    '[branch "main"]' + #13#10 +
+    '	remote = origin' + #13#10 +
+    '	merge = refs/heads/main' + #13#10;
+  if not SaveStringToFile(ConfigPath, GitConfig, False) then
+    Log('Warning: could not write clean .git/config');
+end;
+
+function NormalizeDirPath(Path: string): string;
+begin
+  Path := Trim(Path);
+  while (Length(Path) > 0) and (Path[Length(Path)] = '\') do
+    Delete(Path, Length(Path), 1);
+  Result := LowerCase(Path);
+end;
+
+function RemoveStalePythonRegistration: Boolean;
+var
+  InstalledPath, TargetRet, OldAppFragment: string;
+  ResultCode: Integer;
+begin
+  Result := False;
+  if not RegQueryStringValue(HKCU, 'Software\Python\PythonCore\3.12\InstallPath', '', InstalledPath) then
+    Exit;
+  if InstalledPath = '' then
+    Exit;
+
+  TargetRet := ExpandConstant('{app}\python');
+  if CompareText(NormalizeDirPath(InstalledPath), NormalizeDirPath(TargetRet)) = 0 then
+  begin
+    if FileExists(AddBackslash(InstalledPath) + 'python.exe') then
+      Exit;
+  end;
+
+  OldAppFragment := '\yt-dlp convenient gui\';
+  if (not FileExists(AddBackslash(InstalledPath) + 'python.exe')) or
+     (Pos(OldAppFragment, LowerCase(AddBackslash(InstalledPath))) > 0) then
+  begin
+    Log('Uninstalling stale Python 3.12 registration at ' + InstalledPath);
+    Exec(ExpandConstant('{tmp}\{#PythonInstaller}'),
+         '/uninstall /quiet /norestart', '', SW_HIDE,
+         ewWaitUntilTerminated, ResultCode);
+    Log('Python uninstall exit code: ' + IntToStr(ResultCode));
+    Result := True;
+  end;
+end;
+
+function HasValidExternalPython312: Boolean;
+var
+  InstalledPath, TargetRet, OldAppFragment: string;
+begin
+  Result := False;
+  if not RegQueryStringValue(HKCU, 'Software\Python\PythonCore\3.12\InstallPath', '', InstalledPath) then
+    Exit;
+  if InstalledPath = '' then
+    Exit;
+  TargetRet := ExpandConstant('{app}\python');
+  if CompareText(NormalizeDirPath(InstalledPath), NormalizeDirPath(TargetRet)) = 0 then
+    Exit;
+  OldAppFragment := '\yt-dlp convenient gui\';
+  if Pos(OldAppFragment, LowerCase(AddBackslash(InstalledPath))) > 0 then
+    Exit;
+  Result := FileExists(AddBackslash(InstalledPath) + 'python.exe');
+end;
+
+procedure RunPythonInstaller(PythonInstaller, Params: string);
+var
+  ResultCode: Integer;
+begin
+  if not Exec(PythonInstaller, Params, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    MsgBox('Failed to run Python installer.', mbError, MB_OK);
+    ResultCode := 1;
+  end;
+  if ResultCode <> 0 then
+    Log('Python installer exited with code ' + IntToStr(ResultCode));
+end;
+
 procedure InstallPython;
 var
-  PythonPath: string;
+  PythonPath, PythonInstaller, InstallParams: string;
   ResultCode: Integer;
 begin
   PythonPath := ExpandConstant('{app}\python');
   if FileExists(PythonPath + '\python.exe') then
     Exit;
 
-  if not Exec(ExpandConstant('{tmp}\{#PythonInstaller}'),
-              '/quiet InstallAllUsers=0 Include_test=0 Include_pip=1 ' +
-              'Include_launcher=0 PrependPath=0 ' +
-              'DefaultAllUsersTargetDir="' + PythonPath + '" ' +
-              'TargetDir="' + PythonPath + '"',
-              '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  PythonInstaller := ExpandConstant('{tmp}\{#PythonInstaller}');
+  InstallParams :=
+    '/quiet InstallAllUsers=0 Include_test=0 Include_pip=1 ' +
+    'Include_launcher=0 PrependPath=0 ' +
+    'DefaultAllUsersTargetDir="' + PythonPath + '" ' +
+    'TargetDir="' + PythonPath + '"';
+
+  RemoveStalePythonRegistration;
+  RunPythonInstaller(PythonInstaller, InstallParams);
+
+  if (not FileExists(PythonPath + '\python.exe')) and
+     (not HasValidExternalPython312) then
   begin
-    MsgBox('Failed to run Python installer.', mbError, MB_OK);
-    ResultCode := 1;
+    // Unknown stale MSI registration: clean it and retry once.
+    Log('Bundled Python missing after first attempt; retrying after clean uninstall');
+    Exec(PythonInstaller, '/uninstall /quiet /norestart', '', SW_HIDE,
+         ewWaitUntilTerminated, ResultCode);
+    RunPythonInstaller(PythonInstaller, InstallParams);
   end;
 
-  if ResultCode <> 0 then
+  if not FileExists(PythonPath + '\python.exe') then
   begin
-    MsgBox('Python installation failed with code ' + IntToStr(ResultCode) +
-           '. You can install Python manually from https://www.python.org/downloads/',
-           mbError, MB_OK);
+    if HasValidExternalPython312 then
+      Log('Warning: bundled Python not installed; will fall back to venv/system Python')
+    else
+      MsgBox('Python installation failed: ' + PythonPath + '\python.exe was not created.' +
+             Chr(13) + Chr(10) +
+             'You can install Python 3.12 manually from https://www.python.org/downloads/',
+             mbError, MB_OK);
+  end;
+end;
+
+function RunPip(PythonExe, Params, AppDir, Description: string): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := Exec(PythonExe, Params, AppDir, SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if (not Result) or (ResultCode <> 0) then
+  begin
+    Log('Warning: ' + Description + ' failed (code ' + IntToStr(ResultCode) + ')');
+    Result := False;
   end;
 end;
 
@@ -353,15 +471,18 @@ begin
   begin
     PipExe := AppDir + '\python\python.exe';
     SetInstallProgress('LibrettoUpdatePipTitle', 'LibrettoPleaseWait', 25, 100);
-    Exec(PipExe, '-m pip install --upgrade pip', AppDir, SW_HIDE,
-         ewWaitUntilTerminated, ResultCode);
+    RunPip(PipExe, '-m pip install --upgrade pip', AppDir, 'pip upgrade');
     SetInstallProgress('LibrettoPySideTitle', 'LibrettoPySideSub', 35, 100);
-    Exec(PipExe, '-m pip install PySide6>=6.5.0', AppDir, SW_HIDE,
-         ewWaitUntilTerminated, ResultCode);
+    RunPip(PipExe, '-m pip install PySide6>=6.5.0', AppDir, 'PySide6 install');
     SetInstallProgress('LibrettoDepsTitle', 'LibrettoPleaseWait', 70, 100);
     if FileExists(ReqFile) then
-      Exec(PipExe, 'install -r "' + ReqFile + '"', AppDir, SW_HIDE,
-           ewWaitUntilTerminated, ResultCode);
+      RunPip(PipExe, '-m pip install -r "' + ReqFile + '"', AppDir, 'requirements install');
+    ResultCode := 1;
+    if Exec(PipExe, '-c "import PySide6.QtWidgets"', AppDir, SW_HIDE,
+            ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
+      Log('PySide6 verified successfully')
+    else
+      Log('Warning: PySide6 verification failed after installation');
     Exit;
   end;
 
@@ -388,18 +509,23 @@ begin
 
   // Upgrade pip
   SetInstallProgress('LibrettoUpdatePipTitle', 'LibrettoPleaseWait', 30, 100);
-  Exec(PipExe, 'install --upgrade pip', AppDir, SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  RunPip(PipExe, 'install --upgrade pip', AppDir, 'pip upgrade');
 
   // Install PySide6 first (needed to show progress dialogs)
   SetInstallProgress('LibrettoPySideTitle', 'LibrettoPySideSub', 40, 100);
-  Exec(PipExe, 'install PySide6>=6.5.0', AppDir, SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  RunPip(PipExe, 'install PySide6>=6.5.0', AppDir, 'PySide6 install');
 
   // Install remaining dependencies from requirements.txt
   SetInstallProgress('LibrettoDepsTitle', 'LibrettoPleaseWait', 70, 100);
   if FileExists(ReqFile) then
-  begin
-    Exec(PipExe, 'install -r "' + ReqFile + '"', AppDir, SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  end;
+    RunPip(PipExe, 'install -r "' + ReqFile + '"', AppDir, 'requirements install');
+
+  ResultCode := 1;
+  if Exec(AppDir + '\venv\Scripts\python.exe', '-c "import PySide6.QtWidgets"', AppDir,
+          SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
+    Log('PySide6 verified successfully')
+  else
+    Log('Warning: PySide6 verification failed after installation');
 end;
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -471,6 +597,8 @@ begin
     if (OutputProgressPage <> nil) and (not WizardSilent) then
       OutputProgressPage.Show;
     try
+      WriteCleanGitConfig;
+
       // Always install the bundled Python runtime for the Windows app
       SetInstallProgress('LibrettoPythonTitle', 'LibrettoPythonSub', 5, 100);
       InstallPython;
