@@ -237,11 +237,20 @@ def _ensure_venv():
         venv.create(VENV_DIR, with_pip=True)
 
 
+_MIN_PYSIDE6_VERSION = (6, 12, 1)
+
+
 def _pyside6_available(python_exe=None) -> bool:
-    """Check whether a working PySide6 (with QtWidgets) is importable."""
+    """Check whether a recent enough PySide6 (with QtWidgets) is importable."""
     python_exe = python_exe or _venv_pythonw()
+    probe = (
+        "from importlib.metadata import version; import PySide6.QtWidgets; "
+        "v = version('PySide6'); "
+        "parts = tuple(int(p) for p in v.split('.')[:3]); "
+        f"raise SystemExit(0 if parts >= {_MIN_PYSIDE6_VERSION!r} else 1)"
+    )
     r = subprocess.run(
-        [python_exe, "-c", "import PySide6.QtWidgets"],
+        [python_exe, "-c", probe],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         **_win_no_window_kwargs(),
     )
@@ -282,7 +291,7 @@ def _pip_install_dependencies(python_exe=None):
         **kw,
     )
     subprocess.run(
-        [python_exe, "-m", "pip", "install", "PySide6>=6.5.0"],
+        [python_exe, "-m", "pip", "install", "PySide6>=6.12.1"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         **kw,
     )

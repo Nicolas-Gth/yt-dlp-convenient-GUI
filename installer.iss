@@ -458,7 +458,7 @@ begin
     SetInstallProgress('LibrettoUpdatePipTitle', 'LibrettoPleaseWait', 25, 100);
     RunPip(PipExe, '-m pip install --upgrade pip', AppDir, 'pip upgrade');
     SetInstallProgress('LibrettoPySideTitle', 'LibrettoPySideSub', 35, 100);
-    RunPip(PipExe, '-m pip install PySide6>=6.5.0', AppDir, 'PySide6 install');
+    RunPip(PipExe, '-m pip install PySide6>=6.12.1', AppDir, 'PySide6 install');
     SetInstallProgress('LibrettoDepsTitle', 'LibrettoPleaseWait', 70, 100);
     if FileExists(ReqFile) then
       RunPip(PipExe, '-m pip install -r "' + ReqFile + '"', AppDir, 'requirements install');
@@ -493,7 +493,7 @@ begin
 
   // Install PySide6 first (needed to show progress dialogs)
   SetInstallProgress('LibrettoPySideTitle', 'LibrettoPySideSub', 40, 100);
-  RunPip(PipExe, 'install PySide6>=6.5.0', AppDir, 'PySide6 install');
+  RunPip(PipExe, 'install PySide6>=6.12.1', AppDir, 'PySide6 install');
 
   // Install remaining dependencies from requirements.txt
   SetInstallProgress('LibrettoDepsTitle', 'LibrettoPleaseWait', 70, 100);

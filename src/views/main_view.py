@@ -162,10 +162,11 @@ class MainApplicationView(QMainWindow, WindowMixin, DownloadTabMixin, ProgressMi
             state = getattr(self, state_attr, None)
             if state is not None:
                 state.flush()
-        worker = getattr(self, "_multi_worker", None)
-        if worker is not None and worker.isRunning():
-            worker.requestInterruption()
-            worker.wait()
+        for attr in ("_multi_worker", "_scanner"):
+            worker = getattr(self, attr, None)
+            if worker is not None and worker.isRunning():
+                worker.requestInterruption()
+                worker.wait()
         super().closeEvent(event)
 
     # ------------------------------------------------------------------

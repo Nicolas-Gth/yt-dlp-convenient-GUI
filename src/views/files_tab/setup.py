@@ -30,7 +30,14 @@ def _silence_qt_ffmpeg_logs():
     import ctypes
     import PySide6
 
-    qt_root = Path(PySide6.__file__).resolve().parent / "Qt"
+    pyside_paths = list(getattr(PySide6, "__path__", []) or [])
+    if pyside_paths:
+        pyside_root = Path(pyside_paths[0])
+    elif getattr(PySide6, "__file__", None):
+        pyside_root = Path(PySide6.__file__).resolve().parent
+    else:
+        return
+    qt_root = pyside_root / "Qt"
     candidates = []
     for subdir in ("lib", "bin", "plugins/multimedia"):
         directory = qt_root / subdir

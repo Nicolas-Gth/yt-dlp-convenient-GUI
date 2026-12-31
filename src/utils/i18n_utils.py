@@ -54,7 +54,14 @@ def _find_qt_translation_files(code: str) -> list[Path]:
         import PySide6
     except ImportError:
         return []
-    qt_translations_dir = Path(PySide6.__file__).parent / "Qt" / "translations"
+    pyside_paths = list(getattr(PySide6, "__path__", []) or [])
+    if pyside_paths:
+        pyside_root = Path(pyside_paths[0])
+    elif getattr(PySide6, "__file__", None):
+        pyside_root = Path(PySide6.__file__).resolve().parent
+    else:
+        return []
+    qt_translations_dir = pyside_root / "Qt" / "translations"
     files = []
     for name in (f"qt_{code}.qm", f"qtbase_{code}.qm"):
         path = qt_translations_dir / name

@@ -2,6 +2,6 @@
 yt-dlp>=2023.12.30
 yt-dlp-ejs>=0.4.0
 Pillow>=10.0.0
-PySide6>=6.5.0
+PySide6>=6.12.1
 mutagen>=1.47.0
 send2trash>=1.8.0
