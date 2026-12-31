@@ -17,7 +17,8 @@ import re
 import urllib.request
 import urllib.parse
 import urllib.error
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import as_completed
+from concurrent.futures.thread import ThreadPoolExecutor
 from io import BytesIO
 from typing import Optional, Dict, Tuple, List
 from dataclasses import dataclass
