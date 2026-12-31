@@ -111,12 +111,40 @@ class FilesActionsMixin:
         )
         if reply != QMessageBox.Yes:
             return
-        for fp in filepaths:
+        from utils.trash_utils import TrashUnavailableError, move_to_trash
+
+        failed = []
+        remaining = []
+        for index, fp in enumerate(filepaths):
             try:
-                os.remove(fp)
-            except OSError:
-                pass
+                move_to_trash(fp)
+            except TrashUnavailableError:
+                remaining = filepaths[index:]
+                break
+            except Exception as exc:
+                failed.append((os.path.basename(fp), str(exc)))
+        if remaining:
+            reply = QMessageBox.question(
+                self,
+                t("files.delete_confirm_title"),
+                t("files.trash_unavailable"),
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            if reply == QMessageBox.Yes:
+                for fp in remaining:
+                    try:
+                        os.remove(fp)
+                    except OSError as exc:
+                        failed.append((os.path.basename(fp), str(exc)))
         self.refresh_files_list()
+        if failed:
+            details = "\n".join(f" • {name} — {reason}" for name, reason in failed)
+            QMessageBox.warning(
+                self,
+                t("files.delete_error_title"),
+                t("files.delete_error_text").format(files=details),
+            )
 
     def _on_remove_empty_folders(self):
         """Remove all empty directories under the download folder."""
