@@ -24,6 +24,8 @@ installer/
 libretto-setup.exe
 version_installer.txt
 python-*.exe
+python-*-embed-amd64.zip
+get-pip.py
 
 # Misc
 main.spec

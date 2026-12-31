@@ -44,15 +44,18 @@ jobs:
           echo "$VERSION" > version_installer.txt
           echo "Building installer for version $VERSION"
 
-      - name: Download Python installer
+      - name: Download Python embeddable runtime and pip bootstrap
         shell: pwsh
         run: |
           $pythonVersion = '3.12.10'
-          $url = "https://www.python.org/ftp/python/$pythonVersion/python-$pythonVersion-amd64.exe"
-          $out = "python-$pythonVersion-amd64.exe"
-          Write-Host "Downloading Python $pythonVersion from $url"
+          $url = "https://www.python.org/ftp/python/$pythonVersion/python-$pythonVersion-embed-amd64.zip"
+          $out = "python-$pythonVersion-embed-amd64.zip"
+          Write-Host "Downloading Python $pythonVersion embeddable runtime from $url"
           Invoke-WebRequest -Uri $url -OutFile $out -UseBasicParsing
           Write-Host "Downloaded: $((Get-Item $out).Length) bytes"
+          Write-Host "Downloading get-pip.py"
+          Invoke-WebRequest -Uri "https://bootstrap.pypa.io/get-pip.py" -OutFile "get-pip.py" -UseBasicParsing
+          Write-Host "get-pip.py: $((Get-Item get-pip.py).Length) bytes"
 
       - name: Install Inno Setup
         run: |
@@ -116,6 +119,8 @@ jobs:
             -x 'libretto.zip' \
             -x 'libretto-setup.exe' \
             -x 'python-*-amd64.exe' \
+            -x 'python-*-embed-amd64.zip' \
+            -x 'get-pip.py' \
             -x '*.pyc' \
             -x '*/__pycache__/*' \
             -x 'venv/*' \

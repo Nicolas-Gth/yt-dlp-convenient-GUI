@@ -3,7 +3,8 @@
 ;
 ; This creates a proper Windows installer that:
 ;   - Bundles the source code
-;   - Installs Python 3.12 silently into the app folder
+;   - Extracts the official embeddable Python 3.12 runtime into {app}\python
+;     (no MSI registration, clean uninstall, no system Python conflicts)
 ;   - Installs PySide6 and dependencies into the bundled Python during setup
 ;   - Creates desktop & start-menu shortcuts
 ;   - Provides an uninstaller
@@ -11,7 +12,7 @@
 ; Updates via git: the source code is present, so git-based updates work.
 ;
 ; Build:
-;   1. Download python-3.12.X-amd64.exe into the project root
+;   1. Download python-3.12.X-embed-amd64.zip and get-pip.py into the project root
 ;   2. Compile with Inno Setup Compiler (ISCC.exe): ISCC installer.iss
 ; ─────────────────────────────────────────────────────────────────────────────
 
@@ -29,9 +30,14 @@
   #endif
 #endif
 
-; Python installer filename — set by CI via /DPythonInstaller=python-3.x.y-amd64.exe
+; Python embeddable archive filename — set by CI via /DPythonInstaller=...
 #ifndef PythonInstaller
-  #define PythonInstaller "python-3.12.10-amd64.exe"
+  #define PythonInstaller "python-3.12.10-embed-amd64.zip"
+#endif
+
+; pip bootstrap script included in the installer payload
+#ifndef PipBootstrap
+  #define PipBootstrap "get-pip.py"
 #endif
 
 [Setup]
@@ -182,12 +188,15 @@ Source: "locales\*.json";             DestDir: "{app}\locales"; Flags: ignorever
 ; regenerated cleanly in [Code] so no CI credentials can leak into the app.
 Source: ".git\*";                     DestDir: "{app}\.git"; Excludes: "config,logs\*"; Flags: ignoreversion recursesubdirs
 
-; ── Python installer ────────────────────────────────────────────────────────
+; ── Python embeddable runtime + pip bootstrap ────────────────────────────────
 Source: "{#PythonInstaller}";         DestDir: "{tmp}"; Flags: deleteafterinstall
+Source: "{#PipBootstrap}";            DestDir: "{tmp}"; Flags: deleteafterinstall
 
 [InstallDelete]
-; Older versions used a venv; Windows now uses the bundled Python directly.
+; Older versions used a venv or MSI Python; Windows now uses an isolated
+; embeddable Python extracted directly into {app}\python.
 Type: filesandordirs; Name: "{app}\venv"
+Type: filesandordirs; Name: "{app}\python"
 ; Legacy shortcuts created under the former app name.
 Type: files; Name: "{userdesktop}\yt-dlp Convenient GUI.lnk"
 Type: files; Name: "{userprograms}\yt-dlp Convenient GUI.lnk"
@@ -206,11 +215,23 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppLauncher}"; WorkingD
 Filename: "{app}\{#MyAppLauncher}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent shellexec
 
 [UninstallDelete]
-; Clean up venv and external deps on uninstall
+; Clean up venv, bundled runtime, git metadata, and generated deps on uninstall
 Type: filesandordirs; Name: "{app}\venv"
 Type: filesandordirs; Name: "{app}\ffmpeg"
 Type: filesandordirs; Name: "{app}\temp"
 Type: filesandordirs; Name: "{app}\python"
+Type: filesandordirs; Name: "{app}\.git"
+Type: filesandordirs; Name: "{app}\__pycache__"
+Type: filesandordirs; Name: "{app}\src\__pycache__"
+Type: filesandordirs; Name: "{app}\src\controllers\__pycache__"
+Type: filesandordirs; Name: "{app}\src\models\__pycache__"
+Type: filesandordirs; Name: "{app}\src\soulseek\__pycache__"
+Type: filesandordirs; Name: "{app}\src\utils\__pycache__"
+Type: filesandordirs; Name: "{app}\src\views\__pycache__"
+Type: filesandordirs; Name: "{app}\src\views\common\__pycache__"
+Type: filesandordirs; Name: "{app}\src\views\download_tab\__pycache__"
+Type: filesandordirs; Name: "{app}\src\views\files_tab\__pycache__"
+Type: filesandordirs; Name: "{app}\src\views\progress_tab\__pycache__"
 Type: files;          Name: "{app}\libretto-config.json"
 Type: files;          Name: "{app}\yt-dlp-gui-config.json"
 
@@ -319,113 +340,78 @@ begin
     Log('Warning: could not write clean .git/config');
 end;
 
-function NormalizeDirPath(Path: string): string;
-begin
-  Path := Trim(Path);
-  while (Length(Path) > 0) and (Path[Length(Path)] = '\') do
-    Delete(Path, Length(Path), 1);
-  Result := LowerCase(Path);
-end;
-
-function RemoveStalePythonRegistration: Boolean;
-var
-  InstalledPath, TargetRet, OldAppFragment: string;
-  ResultCode: Integer;
-begin
-  Result := False;
-  if not RegQueryStringValue(HKCU, 'Software\Python\PythonCore\3.12\InstallPath', '', InstalledPath) then
-    Exit;
-  if InstalledPath = '' then
-    Exit;
-
-  TargetRet := ExpandConstant('{app}\python');
-  if CompareText(NormalizeDirPath(InstalledPath), NormalizeDirPath(TargetRet)) = 0 then
-  begin
-    if FileExists(AddBackslash(InstalledPath) + 'python.exe') then
-      Exit;
-  end;
-
-  OldAppFragment := '\yt-dlp convenient gui\';
-  if (not FileExists(AddBackslash(InstalledPath) + 'python.exe')) or
-     (Pos(OldAppFragment, LowerCase(AddBackslash(InstalledPath))) > 0) then
-  begin
-    Log('Uninstalling stale Python 3.12 registration at ' + InstalledPath);
-    Exec(ExpandConstant('{tmp}\{#PythonInstaller}'),
-         '/uninstall /quiet /norestart', '', SW_HIDE,
-         ewWaitUntilTerminated, ResultCode);
-    Log('Python uninstall exit code: ' + IntToStr(ResultCode));
-    Result := True;
-  end;
-end;
-
-function HasValidExternalPython312: Boolean;
-var
-  InstalledPath, TargetRet, OldAppFragment: string;
-begin
-  Result := False;
-  if not RegQueryStringValue(HKCU, 'Software\Python\PythonCore\3.12\InstallPath', '', InstalledPath) then
-    Exit;
-  if InstalledPath = '' then
-    Exit;
-  TargetRet := ExpandConstant('{app}\python');
-  if CompareText(NormalizeDirPath(InstalledPath), NormalizeDirPath(TargetRet)) = 0 then
-    Exit;
-  OldAppFragment := '\yt-dlp convenient gui\';
-  if Pos(OldAppFragment, LowerCase(AddBackslash(InstalledPath))) > 0 then
-    Exit;
-  Result := FileExists(AddBackslash(InstalledPath) + 'python.exe');
-end;
-
-procedure RunPythonInstaller(PythonInstaller, Params: string);
-var
-  ResultCode: Integer;
-begin
-  if not Exec(PythonInstaller, Params, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-  begin
-    MsgBox('Failed to run Python installer.', mbError, MB_OK);
-    ResultCode := 1;
-  end;
-  if ResultCode <> 0 then
-    Log('Python installer exited with code ' + IntToStr(ResultCode));
-end;
-
 procedure InstallPython;
 var
-  PythonPath, PythonInstaller, InstallParams: string;
+  PythonPath, ZipPath, PsPath, PipBootstrap: string;
   ResultCode: Integer;
 begin
   PythonPath := ExpandConstant('{app}\python');
   if FileExists(PythonPath + '\python.exe') then
     Exit;
 
-  PythonInstaller := ExpandConstant('{tmp}\{#PythonInstaller}');
-  InstallParams :=
-    '/quiet InstallAllUsers=0 Include_test=0 Include_pip=1 ' +
-    'Include_launcher=0 PrependPath=0 ' +
-    'DefaultAllUsersTargetDir="' + PythonPath + '" ' +
-    'TargetDir="' + PythonPath + '"';
+  // Clean any partial/legacy runtime before extracting the embeddable one.
+  if DirExists(PythonPath) then
+    DelTree(PythonPath, True, True, True);
 
-  RemoveStalePythonRegistration;
-  RunPythonInstaller(PythonInstaller, InstallParams);
-
-  if (not FileExists(PythonPath + '\python.exe')) and
-     (not HasValidExternalPython312) then
+  ZipPath := ExpandConstant('{tmp}\{#PythonInstaller}');
+  PsPath := ExpandConstant('{tmp}\extract_python.ps1');
+  if not SaveStringToFile(PsPath,
+      '$ErrorActionPreference = "Stop"' + #13#10 +
+      'try {' + #13#10 +
+      '  Expand-Archive -LiteralPath "' + ZipPath + '" -DestinationPath "' + PythonPath + '" -Force' + #13#10 +
+      '  $pth = Join-Path "' + PythonPath + '" "python312._pth"' + #13#10 +
+      '  if (Test-Path -LiteralPath $pth) {' + #13#10 +
+      '    (Get-Content -LiteralPath $pth) -replace ''^#import site$'', ''import site'' | Set-Content -LiteralPath $pth -Encoding ASCII' + #13#10 +
+      '  }' + #13#10 +
+      '} catch {' + #13#10 +
+      '  Write-Host "Python extraction failed: $_"' + #13#10 +
+      '  exit 1' + #13#10 +
+      '}', False) then
   begin
-    // Unknown stale MSI registration: clean it and retry once.
-    Log('Bundled Python missing after first attempt; retrying after clean uninstall');
-    Exec(PythonInstaller, '/uninstall /quiet /norestart', '', SW_HIDE,
-         ewWaitUntilTerminated, ResultCode);
-    RunPythonInstaller(PythonInstaller, InstallParams);
+    MsgBox('Could not write Python extraction script.', mbError, MB_OK);
+    Exit;
+  end;
+
+  if not Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -File "' + PsPath + '"',
+              '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    ResultCode := 1;
+  if ResultCode <> 0 then
+  begin
+    MsgBox('Failed to extract the bundled Python runtime.', mbError, MB_OK);
+    Exit;
   end;
 
   if not FileExists(PythonPath + '\python.exe') then
   begin
-    if HasValidExternalPython312 then
-      Log('Warning: bundled Python not installed; will fall back to venv/system Python')
-    else
-      MsgBox('Python installation failed: ' + PythonPath + '\python.exe was not created.' +
-             Chr(13) + Chr(10) +
-             'You can install Python 3.12 manually from https://www.python.org/downloads/',
+    MsgBox('Python installation failed: ' + PythonPath + '\python.exe was not created.',
+           mbError, MB_OK);
+    Exit;
+  end;
+
+  PipBootstrap := ExpandConstant('{tmp}\{#PipBootstrap}');
+  if (not Exec(PythonPath + '\python.exe',
+               '"' + PipBootstrap + '" --no-warn-script-location',
+               '', SW_HIDE, ewWaitUntilTerminated, ResultCode)) or
+     (ResultCode <> 0) then
+    Log('Warning: pip bootstrap failed (code ' + IntToStr(ResultCode) + ')');
+end;
+
+function VerifyPythonDependencies(PythonExe, AppDir: string): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := Exec(PythonExe,
+                 '-c "import PySide6.QtWidgets, yt_dlp, PIL, mutagen"',
+                 AppDir, SW_HIDE, ewWaitUntilTerminated, ResultCode) and
+            (ResultCode = 0);
+  if Result then
+    Log('Python dependencies verified successfully')
+  else
+  begin
+    Log('Warning: Python dependencies verification failed');
+    if not WizardSilent then
+      MsgBox('Some Python dependencies failed to install.' + Chr(13) + Chr(10) +
+             'Libretto will try to install them on first launch.',
              mbError, MB_OK);
   end;
 end;
@@ -459,7 +445,6 @@ procedure SetupPythonDependencies;
 var
   PipExe: string;
   ReqFile: string;
-  ResultCode: Integer;
   AppDir: string;
   Created: Boolean;
 begin
@@ -477,12 +462,7 @@ begin
     SetInstallProgress('LibrettoDepsTitle', 'LibrettoPleaseWait', 70, 100);
     if FileExists(ReqFile) then
       RunPip(PipExe, '-m pip install -r "' + ReqFile + '"', AppDir, 'requirements install');
-    ResultCode := 1;
-    if Exec(PipExe, '-c "import PySide6.QtWidgets"', AppDir, SW_HIDE,
-            ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
-      Log('PySide6 verified successfully')
-    else
-      Log('Warning: PySide6 verification failed after installation');
+    VerifyPythonDependencies(PipExe, AppDir);
     Exit;
   end;
 
@@ -520,12 +500,7 @@ begin
   if FileExists(ReqFile) then
     RunPip(PipExe, 'install -r "' + ReqFile + '"', AppDir, 'requirements install');
 
-  ResultCode := 1;
-  if Exec(AppDir + '\venv\Scripts\python.exe', '-c "import PySide6.QtWidgets"', AppDir,
-          SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
-    Log('PySide6 verified successfully')
-  else
-    Log('Warning: PySide6 verification failed after installation');
+  VerifyPythonDependencies(AppDir + '\venv\Scripts\python.exe', AppDir);
 end;
 
 // ────────────────────────────────────────────────────────────────────────────
