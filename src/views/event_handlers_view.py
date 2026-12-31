@@ -5,8 +5,10 @@ Contains all user interaction callbacks, input validation, tooltips,
 widget state toggling (disable/enable during downloads), and
 preference-saving logic.
 """
+import os
+
 from PySide6.QtWidgets import QFileDialog, QMessageBox
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QStandardPaths, Qt
 from PySide6.QtGui import QIcon
 
 from config import DEFAULT_NORMALIZE_TARGET
@@ -96,21 +98,31 @@ class EventHandlersMixin:
     # Browse / file dialog
     # ------------------------------------------------------------------
 
+    def _browse_start_directory(self) -> str:
+        """Return a sensible existing directory to open the folder picker in."""
+        candidates = [
+            self.path_entry.text().strip(),
+            settings_manager.get_last_download_directory(),
+            QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation),
+            QStandardPaths.writableLocation(QStandardPaths.StandardLocation.HomeLocation),
+            os.path.expanduser("~"),
+        ]
+        for candidate in candidates:
+            if candidate and os.path.isdir(candidate):
+                return candidate
+        return ""
+
     def _on_browse_click(self):
-        """Handle browse button click using Qt file dialog (translated)."""
-        dlg = QFileDialog(self, t("path.dialog_title"), self.path_entry.text() or "")
-        dlg.setFileMode(QFileDialog.FileMode.Directory)
-        dlg.setOption(QFileDialog.Option.DontUseNativeDialog)
-        dlg.setOption(QFileDialog.Option.ShowDirsOnly)
-        # Override labels that Qt's built-in translations miss
-        dlg.setLabelText(QFileDialog.DialogLabel.LookIn, t("dialog.look_in"))
-        dlg.setLabelText(QFileDialog.DialogLabel.FileType, t("dialog.files_of_type"))
-        if dlg.exec() == QFileDialog.DialogCode.Accepted:
-            files = dlg.selectedFiles()
-            if files:
-                directory = files[0]
-                self.path_entry.setText(directory)
-                settings_manager.set_last_download_directory(directory)
+        """Handle browse button click using the native folder picker."""
+        directory = QFileDialog.getExistingDirectory(
+            self,
+            t("path.dialog_title"),
+            self._browse_start_directory(),
+            QFileDialog.Option.ShowDirsOnly,
+        )
+        if directory:
+            self.path_entry.setText(directory)
+            settings_manager.set_last_download_directory(directory)
 
         if self.on_browse_callback:
             self.on_browse_callback()
