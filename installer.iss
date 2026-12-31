@@ -187,14 +187,18 @@ Source: "{#PythonInstaller}";         DestDir: "{tmp}"; Flags: deleteafterinstal
 [InstallDelete]
 ; Older versions used a venv; Windows now uses the bundled Python directly.
 Type: filesandordirs; Name: "{app}\venv"
+; Legacy shortcuts created under the former app name.
+Type: files; Name: "{userdesktop}\yt-dlp Convenient GUI.lnk"
+Type: files; Name: "{userprograms}\yt-dlp Convenient GUI.lnk"
+Type: filesandordirs; Name: "{userprograms}\yt-dlp Convenient GUI"
 
 [Icons]
 ; Start menu shortcuts — use launcher.vbs (same as install.ps1)
-Name: "{group}\{#MyAppName}";     Filename: "{app}\{#MyAppLauncher}"; WorkingDir: "{app}"; IconFilename: "{app}\assets\icon.ico"; Tasks: startmenu
-Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"; Tasks: startmenu
+Name: "{group}\{#MyAppName}";     Filename: "{app}\{#MyAppLauncher}"; WorkingDir: "{app}"; IconFilename: "{app}\assets\icon.ico"; Check: ShouldCreateStartMenuShortcuts
+Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"; Check: ShouldCreateStartMenuShortcuts
 
 ; Desktop shortcut
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppLauncher}"; WorkingDir: "{app}"; IconFilename: "{app}\assets\icon.ico"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppLauncher}"; WorkingDir: "{app}"; IconFilename: "{app}\assets\icon.ico"; Check: ShouldCreateDesktopShortcut
 
 [Run]
 ; Launch the app after install (optional)
@@ -212,6 +216,18 @@ Type: files;          Name: "{app}\yt-dlp-gui-config.json"
 [Code]
 var
   OutputProgressPage: TOutputProgressWizardPage;
+  HadLegacyDesktopShortcut: Boolean;
+  HadLegacyStartMenuShortcut: Boolean;
+
+function ShouldCreateDesktopShortcut: Boolean;
+begin
+  Result := WizardIsTaskSelected('desktopicon') or HadLegacyDesktopShortcut;
+end;
+
+function ShouldCreateStartMenuShortcuts: Boolean;
+begin
+  Result := WizardIsTaskSelected('startmenu') or HadLegacyStartMenuShortcut;
+end;
 
 procedure InitializeWizard;
 begin
@@ -265,6 +281,13 @@ end;
 
 function InitializeSetup(): Boolean;
 begin
+  HadLegacyDesktopShortcut :=
+    FileExists(ExpandConstant('{userdesktop}\yt-dlp Convenient GUI.lnk')) or
+    FileExists(ExpandConstant('{commondesktop}\yt-dlp Convenient GUI.lnk'));
+  HadLegacyStartMenuShortcut :=
+    FileExists(ExpandConstant('{userprograms}\yt-dlp Convenient GUI.lnk')) or
+    DirExists(ExpandConstant('{userprograms}\yt-dlp Convenient GUI')) or
+    DirExists(ExpandConstant('{commonprograms}\yt-dlp Convenient GUI'));
   UninstallLegacyVersion;
   Result := True;
 end;
