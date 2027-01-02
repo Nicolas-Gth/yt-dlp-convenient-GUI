@@ -54,3 +54,32 @@ class FilesPlayerMixin:
     def _on_slider_released(self):
         self._seeking = False
         self._media_player.setPosition(self._seek_slider.value())
+
+    def _on_volume_changed(self, value: int):
+        if value > 0:
+            self._volume_before_mute = value
+        self._audio_output.setVolume(value / 100.0)
+        self._update_volume_icon()
+
+    def _on_volume_button_clicked(self, checked: bool = False):
+        value = self._volume_slider.value()
+        if value > 0:
+            self._volume_before_mute = value
+            self._volume_slider.setValue(0)
+        else:
+            self._volume_slider.setValue(self._volume_before_mute or 100)
+
+    def _update_volume_icon(self):
+        if not hasattr(self, '_volume_btn') or self._volume_btn is None:
+            return
+        value = self._volume_slider.value()
+        if value == 0:
+            icon_name = "volume-x"
+        elif value <= 33:
+            icon_name = "volume"
+        elif value <= 66:
+            icon_name = "volume-1"
+        else:
+            icon_name = "volume-2"
+        self._volume_btn.setIcon(themed_icon(icon_name))
+        self._volume_btn.setIconSize(QSize(16, 16))

@@ -16,7 +16,7 @@ from utils.theme_utils import themed_icon
 
 from .artwork import _ArtworkWrapper, _ArtworkEditable
 from .layouts import _FlowLayout, _ResponsiveRowLayout, _RightGroupRowLayout
-from .widgets import _SeekSlider, _LyricsEdit, _MetaLabelDelegate
+from .widgets import _SeekSlider, _LyricsEdit, _MetaLabelDelegate, _VolumeButton
 from ..common.splitter_state import PersistedSplitter
 from ..common.table_widgets import AppTableWidget
 
@@ -276,6 +276,16 @@ class FilesSetupMixin:
         self._total_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self._total_label.setStyleSheet("QLabel { color: palette(dark); font-size: 11px; padding: 0; margin: 0; }")
 
+        self._volume_btn = _VolumeButton()
+        self._volume_btn.clicked.connect(self._on_volume_button_clicked)
+        self._volume_slider = self._volume_btn.slider
+        self._volume_before_mute = 100
+        self._volume_slider.setValue(100)
+        self._volume_slider.setAccessibleName("Volume")
+        self._volume_slider.valueChanged.connect(self._on_volume_changed)
+        self._audio_output.setVolume(self._volume_slider.value() / 100.0)
+        self._update_volume_icon()
+
         self._player_bar_widget = QWidget()
         player_policy = self._player_bar_widget.sizePolicy()
         player_policy.setVerticalPolicy(QSizePolicy.Fixed)
@@ -288,6 +298,7 @@ class FilesSetupMixin:
         player_bar.addWidget(self._elapsed_label)
         player_bar.addWidget(self._seek_slider, 1)
         player_bar.addWidget(self._total_label)
+        player_bar.addWidget(self._volume_btn)
 
         self._edit_btn_bar = QWidget()
         self._edit_btn_bar.hide()

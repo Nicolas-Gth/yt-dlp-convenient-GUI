@@ -22,7 +22,7 @@ class RefreshMixin:
         """Force table widgets to pick up the new palette colours."""
         app = QApplication.instance()
         palette = app.palette() if app is not None else None
-        for attr in ('info_table', '_normalize_table', '_skipped_table', '_files_table', '_files_meta', '_play_btn', '_lyrics_edit', '_elapsed_label', '_total_label', '_edit_reset_btn', '_edit_save_btn', '_edit_btn_bar', '_prevent_sleep_check', '_disable_animations_check', '_experimental_check', '_lyrics_search_btn', 'soulseek_results_table'):
+        for attr in ('info_table', '_normalize_table', '_skipped_table', '_files_table', '_files_meta', '_play_btn', '_volume_btn', '_volume_slider', '_lyrics_edit', '_elapsed_label', '_total_label', '_edit_reset_btn', '_edit_save_btn', '_edit_btn_bar', '_prevent_sleep_check', '_disable_animations_check', '_experimental_check', '_lyrics_search_btn', 'soulseek_results_table'):
             widget = getattr(self, attr, None)
             if widget is not None:
                 sheet = widget.styleSheet()
@@ -42,6 +42,8 @@ class RefreshMixin:
                 from PySide6.QtMultimedia import QMediaPlayer
                 is_playing = self._media_player.playbackState() == QMediaPlayer.PlayingState
                 self._update_play_icon(is_playing)
+        if hasattr(self, '_volume_btn') and self._volume_btn is not None:
+            self._update_volume_icon()
         # Re-apply button styles that embed the per-theme accent colour
         if hasattr(self, 'convert_button') and self.convert_button is not None:
             self.convert_button.setStyleSheet(primary_button_style())
