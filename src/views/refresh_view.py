@@ -65,6 +65,8 @@ class RefreshMixin:
         _ArtworkLabel._placeholder_cache.clear()
         if hasattr(self, '_files_artwork') and self._files_artwork is not None:
             self._files_artwork._apply()
+            if hasattr(self._files_artwork, 'refresh_theme'):
+                self._files_artwork.refresh_theme()
         self._placeholder_icon_cache = None
         if hasattr(self, 'refresh_soulseek_highlights'):
             self.refresh_soulseek_highlights()

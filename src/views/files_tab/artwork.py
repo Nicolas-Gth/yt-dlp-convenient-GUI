@@ -433,18 +433,8 @@ class _ArtworkEditable(_ArtworkLabel):
         super().__init__()
         self._btn = QPushButton(" " + t("artwork.edit"))
         self._btn.setCursor(Qt.PointingHandCursor)
-        self._btn.setIcon(themed_icon("image-plus", color="#ffffff"))
+        self._btn.setIcon(themed_icon("image-plus"))
         self._btn.setIconSize(QSize(16, 16))
-        self._btn.setStyleSheet(
-            "QPushButton {"
-            "  background-color: rgba(0,0,0,0.6);"
-            "  color: white;"
-            "  border: none;"
-            "  border-radius: 4px;"
-            "  padding: 3px 8px;"
-            "}"
-            "QPushButton:hover { background-color: rgba(0,0,0,0.8); }"
-        )
         self._btn.hide()
         self._btn.clicked.connect(self.edit_requested.emit)
         self._btn.setParent(self)
@@ -462,8 +452,12 @@ class _ArtworkEditable(_ArtworkLabel):
         super().leaveEvent(event)
         self._btn.hide()
 
+    def refresh_theme(self):
+        self._btn.setIcon(themed_icon("image-plus"))
+
     def retranslate(self):
         self._btn.setText(" " + t("artwork.edit"))
+        self.refresh_theme()
         self._btn.adjustSize()
         self._btn.move(self.width() - self._btn.width() - 6, 6)
 

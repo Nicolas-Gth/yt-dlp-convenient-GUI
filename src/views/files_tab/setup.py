@@ -230,6 +230,7 @@ class FilesSetupMixin:
         self._detail_group = detail_group
         # Let the long multi-selection title not alter the panel minimum width.
         detail_group.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        detail_group.setMinimumWidth(200)
         detail_layout = QVBoxLayout(detail_group)
         detail_layout.setContentsMargins(0, 5, 0, 0)
 
@@ -271,10 +272,14 @@ class FilesSetupMixin:
         self._seek_slider.sliderReleased.connect(self._on_slider_released)
 
         self._elapsed_label = QLabel("0:00")
-        self._elapsed_label.setStyleSheet("QLabel { color: palette(dark); font-size: 11px; padding: 0; margin: 0; }")
+        self._elapsed_label.setAlignment(Qt.AlignCenter)
+        self._elapsed_label.setStyleSheet("QLabel { color: palette(dark); padding: 0; margin: 0; }")
+        self._time_label_width = self._elapsed_label.fontMetrics().horizontalAdvance("88:88") + 4
+        self._elapsed_label.setFixedWidth(self._time_label_width)
         self._total_label = QLabel("0:00")
-        self._total_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self._total_label.setStyleSheet("QLabel { color: palette(dark); font-size: 11px; padding: 0; margin: 0; }")
+        self._total_label.setAlignment(Qt.AlignCenter)
+        self._total_label.setStyleSheet("QLabel { color: palette(dark); padding: 0; margin: 0; }")
+        self._total_label.setFixedWidth(self._time_label_width)
 
         self._volume_btn = _VolumeButton()
         self._volume_btn.clicked.connect(self._on_volume_button_clicked)
